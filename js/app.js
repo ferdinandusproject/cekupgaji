@@ -1,4 +1,4 @@
-/* CEKUP-GAJI v3.2.4 · build b121c75b7b — dibangkitkan oleh build.py dari src/js/*.js */
+/* CEKUP-GAJI v3.4.0 · build 57f22128ce — dibangkitkan oleh build.py dari src/js/*.js */
 'use strict';
 
 const $ = (s, el) => (el || document).querySelector(s);
@@ -101,7 +101,7 @@ const API = {
   },
   unwrap(res) {
     if (!res) throw new AppErr('Respons server kosong.', 'SERVER');
-    if (!res.success) { if (res.code === 'SESSION') Auth.expired(res.message); throw new AppErr(res.message, res.code); }
+    if (!res.success) { if (res.code === 'SESSION') Auth.expired(res.message); else if (res.code === 'WAJIB_AKTIVASI') AktivasiAkun.periksa(); throw new AppErr(res.message, res.code); }
     return res.data;
   },
 
@@ -168,20 +168,23 @@ const Modal = {
     const lay = $('#layer');
     const scrim = document.createElement('div'); scrim.className = 'scrim';
     const wrap = document.createElement('div'); wrap.className = 'modal'; wrap.setAttribute('role', 'dialog'); wrap.setAttribute('aria-modal', 'true');
-    wrap.innerHTML = `<div class="modal-box ${o.size || ''}"><div class="modal-h"><h3>${o.title || ''}</h3><button class="icon-btn" data-x aria-label="Tutup">${ic('close')}</button></div><div class="modal-b">${o.body || ''}</div>${o.foot ? `<div class="modal-f">${o.foot}</div>` : ''}</div>`;
+
+    wrap.innerHTML = `<div class="modal-box ${o.size || ''}"><div class="modal-h"><h3>${o.title || ''}</h3>${o.kunci ? '' : `<button class="icon-btn" data-x aria-label="Tutup">${ic('close')}</button>`}</div><div class="modal-b">${o.body || ''}</div>${o.foot ? `<div class="modal-f">${o.foot}</div>` : ''}</div>`;
     lay.appendChild(scrim); lay.appendChild(wrap);
     const prev = document.activeElement;
     const m = {
-      el: wrap, body: wrap.querySelector('.modal-b'), foot: wrap.querySelector('.modal-f'),
+      el: wrap, body: wrap.querySelector('.modal-b'), foot: wrap.querySelector('.modal-f'), kunci: !!o.kunci,
       close: () => { if (m.closed) return; m.closed = true; scrim.remove(); wrap.remove(); Modal.stack = Modal.stack.filter((x) => x !== m); if (o.onClose) o.onClose(); try { prev && prev.focus(); } catch (e) { } }
     };
-    wrap.addEventListener('mousedown', (e) => { if (e.target === wrap && !o.static) m.close(); });
-    wrap.querySelector('[data-x]').onclick = m.close;
+    if (o.kunci) wrap.classList.add('kunci');
+    wrap.addEventListener('mousedown', (e) => { if (e.target === wrap && !o.static && !o.kunci) m.close(); });
+    if (!o.kunci) wrap.querySelector('[data-x]').onclick = m.close;
     Modal.stack.push(m);
     setTimeout(() => { const f = wrap.querySelector('[autofocus], input:not([type=hidden]):not([disabled]), select, textarea, .btn-primary'); if (f) f.focus(); }, 30);
     return m;
   },
-  closeTop() { const m = Modal.stack[Modal.stack.length - 1]; if (m) { m.close(); return true; } return false; },
+
+  closeTop(paksa) { const m = Modal.stack[Modal.stack.length - 1]; if (m && (!m.kunci || paksa)) { m.close(); return true; } return false; },
 
   confirm(o) {
     return new Promise((res) => {
@@ -388,6 +391,7 @@ const ROUTES = {
   ajukan: { label: 'Ajukan Perubahan', icon: 'edit_document', group: 'UTAMA', roles: ['PEGAWAI', 'ADMIN_UNIT'] },
   riwayat: { label: 'Riwayat Pengajuan', icon: 'history', group: 'UTAMA', roles: ALL },
   pegawai: { label: 'Daftar Pegawai', icon: 'badge', group: 'UTAMA', roles: ADM },
+  aktivasi: { label: 'Aktivasi Akun', icon: 'how_to_reg', group: 'ADMINISTRASI', roles: ADM },
   persetujuan: { label: 'Persetujuan', icon: 'verified', group: 'UTAMA', roles: SA, badge: () => S.badge.persetujuan },
   kelola: { label: 'Kelola Pegawai', icon: 'group', group: 'ADMINISTRASI', roles: SA, sub: [['akun', 'Daftar Akun'], ['tambah', 'Tambah Pegawai'], ['import', 'Import Pegawai'], ['admin', 'Akun Admin Unit']] },
   gaji: { label: 'Rincian Gaji', icon: 'receipt_long', group: 'ADMINISTRASI', roles: SA, sub: [['input', 'Input Manual'], ['import', 'Import Gaji']] },
@@ -580,7 +584,7 @@ const Auth = {
     Auth.reset(); showLogin(msg, msg ? 'info' : null);
   },
   reset() {
-    S.token = null; Store.del('pg:tok'); Snap.clear(); Poll.stop(); API.inflight.clear(); Drawer.close(); while (Modal.closeTop()); Pop.close();
+    S.token = null; Store.del('pg:tok'); Snap.clear(); Poll.stop(); API.inflight.clear(); Drawer.close(); while (Modal.closeTop(true)); Pop.close();
     FILES.clear(); Object.keys(DOC_CACHE).forEach((k) => delete DOC_CACHE[k]); Object.keys(PAGES).forEach((k) => { PAGES[k].done = false; });
     $$('.page').forEach((p) => { p.innerHTML = ''; p.classList.remove('active'); }); S.route = null; S.detail = {}; S.antrean = null;
   }
@@ -674,7 +678,7 @@ async function refreshBoot(diam) {
     Object.keys(PAGES).forEach((k) => { if (PAGES[k].dataPage) PAGES[k].done = false; });
     if (S.route && PAGES[S.route].dataPage) PAGES[S.route].show(S.params, true);
     if (!diam) toast('ok', 'Data diperbarui');
-  } catch (e) { if (e.code !== 'SESSION' && !diam) errToast(e, 'Gagal memperbarui data'); }
+  } catch (e) { if (e.code !== 'SESSION' && e.code !== 'WAJIB_AKTIVASI' && !diam) errToast(e, 'Gagal memperbarui data'); }
 }
 let dashTimer = null;
 function invalidateDash() { clearTimeout(dashTimer); dashTimer = setTimeout(() => { API.call('dashboard', {}).then((d) => { S.dash = d; PAGES.dashboard.done = false; if (S.route === 'dashboard') PAGES.dashboard.show({}, true); }).catch(() => { }); }, 1500); }
@@ -693,7 +697,8 @@ function setLoginRole(v) {
   $('#lg-user-lbl').innerHTML = (peg ? 'NIP' : 'Username') + ' <span class="req">*</span>';
   inp.placeholder = peg ? '18 digit NIP' : 'superadmin / admin_unit';
   inp.inputMode = peg ? 'numeric' : 'text';
-  $('#lg-user-hint').textContent = peg ? 'Contoh: 198804152014022003 (password awal = NIP)' : 'Contoh: superadmin atau admin_amurang';
+  $('#lg-user-hint').textContent = peg ? 'Contoh: 198804152014022003 · Login pertama: isi Kode Aktivasi dari Admin Unit di kolom password' : 'Contoh: superadmin atau admin_amurang';
+  $('#lg-pass-lbl').innerHTML = (peg ? 'Password / Kode Aktivasi' : 'Password') + ' <span class="req">*</span>';
   $('.input-ic .ms', $('#lg-user').parentElement).textContent = peg ? 'badge' : 'person';
 }
 async function doLogin(e) {
@@ -706,6 +711,7 @@ async function doLogin(e) {
     const res = await API.raw('login', u, p, rem);
     if (!res.success) throw new AppErr(res.message, res.code);
     $('#lg-pass').value = '';
+    if (res.data.wajib) { AktivasiAkun.mulai(res.data.token, res.data.wajib, rem); return; }
     Auth.start(res.data.token, res.data.boot, rem);
     toast('ok', salam() + ', ' + res.data.boot.user.nama.split(',')[0], 'Anda berhasil masuk.');
   } catch (x) { er.hidden = false; er.className = 'banner bad'; $('#lg-err-t').textContent = x.message; $('#lg-pass').select(); }
@@ -794,7 +800,7 @@ async function init() {
     refreshBoot(true);
   } else {
     try { const b = await API.call('bootstrap', {}, { retry: 1 }); Auth.start(S.token, b, S.remember); }
-    catch (e) { if (e.code !== 'SESSION') showLogin(e.message); }
+    catch (e) { if (e.code !== 'SESSION' && e.code !== 'WAJIB_AKTIVASI') showLogin(e.message); }
     hideSplash();
   }
 }
@@ -1184,6 +1190,7 @@ PAGES.dashboard = {
     const p = S.profil ? S.profil.pegawai : {}, gp = S.gajiPeriode[0];
     return `${pageHead(['Utama', 'Dashboard'], 'Halo, ' + esc(String(S.user.nama).split(',')[0]), `${esc(p.Jabatan || '-')} · ${esc(p.UnitKerja || '')} · Golongan ${esc(p.Golongan || '-')}`)}
     <div class="dash">
+    ${pengingatVerif()}
     ${this.cekupBanner()}
     <div class="d-top"><div class="d-main">
       <div class="kpis">
@@ -2059,7 +2066,7 @@ async function bukaDetailPegawai(nip, tab) {
   nip = String(nip);
   const p = pegByNip(nip) || (S.detail[nip] && S.detail[nip].pegawai) || { NIP: nip, Nama: 'Detail Pegawai' };
   const aksi = isSA()
-    ? `<button class="btn btn-sm btn-outline" data-act="pgReset" data-nip="${esc(nip)}" title="Reset password ke NIP">${ic('lock_reset', 's18')}<span class="hide-sm">Reset Password</span></button><button class="btn btn-sm btn-danger-o btn-ic" data-act="pgHapus" data-nip="${esc(nip)}" aria-label="Hapus pegawai" title="Hapus permanen">${ic('delete', 's18')}</button>`
+    ? `<button class="btn btn-sm btn-outline" data-act="pgReset" data-nip="${esc(nip)}" title="Buat Kode Aktivasi baru (reset password)">${ic('key', 's18')}<span class="hide-sm">Kode Aktivasi</span></button><button class="btn btn-sm btn-danger-o btn-ic" data-act="pgHapus" data-nip="${esc(nip)}" aria-label="Hapus pegawai" title="Hapus permanen">${ic('delete', 's18')}</button>`
     : `<button class="btn btn-sm btn-primary" data-act="nav" data-r="ajukan" data-p='${JSON.stringify({ nip })}'>${ic('edit_document', 's18')}<span class="hide-sm">Ajukan Perubahan</span></button>`;
   const dr = Drawer.open({ center: true, title: esc(p.Nama), sub: 'NIP ' + fmtNip(nip) + (isSA() ? ' · mode edit langsung' : ' · hanya-baca'), actions: aksi, body: `<div class="card">${skelRows(1, 120)}</div><div class="mt-16">${skelRows(4, 60)}</div>` });
   const render = (d) => { if (Drawer.cur !== dr) return; const cur = dr.body.querySelector('[data-detail]'); if (cur) Detail.refresh(nip); else dr.body.innerHTML = Detail.html(d, { sa: isSA(), tab }); };
@@ -2068,12 +2075,7 @@ async function bukaDetailPegawai(nip, tab) {
   catch (e) { if (Drawer.cur === dr && !S.detail[nip]) dr.body.innerHTML = `<div class="card">${emptyBox('Detail tidak dapat dimuat', e.message, 'error', `<button class="btn btn-outline btn-sm mt-8" data-act="pgDetail" data-nip="${esc(nip)}">Coba lagi</button>`)}</div>`; }
 }
 ACT.pgDetail = (el) => bukaDetailPegawai(el.dataset.nip, el.dataset.tab);
-ACT.pgReset = async (el) => {
-  const nip = el.dataset.nip, p = pegByNip(nip) || {};
-  const ok = await Modal.confirm({ title: 'Reset password pegawai?', icon: 'lock_reset', msg: `Password akun <b>${esc(p.Nama || nip)}</b> akan dikembalikan ke <b>NIP</b>. Pegawai wajib menggantinya saat login berikutnya dan seluruh sesi aktifnya akan berakhir.`, ok: 'Reset Password' });
-  if (!ok) return;
-  Sync.run('Mereset password…', API.call('kelola.reset', { username: nip })).then((r) => toast('ok', 'Password direset', `Password baru: ${r.passwordBaru}. Sampaikan kepada pegawai.`, { ms: 8000 })).catch((e) => errToast(e, 'Reset gagal'));
-};
+ACT.pgReset = (el) => { const nip = el.dataset.nip, p = pegByNip(nip) || {}; kodeAktivasiPegawai(nip, p.Nama); };
 ACT.pgHapus = async (el) => {
   const nip = el.dataset.nip, p = pegByNip(nip) || (S.detail[nip] || {}).pegawai || {};
   const v = await Modal.confirm({ title: 'Hapus pegawai secara permanen?', danger: true, icon: 'delete_forever', msg: `<b>${esc(p.Nama || nip)}</b> beserta akun, riwayat, data keluarga, pengajuan, rincian gaji, dan dokumen di Drive akan <b>dihapus permanen</b>. Tindakan ini tidak dapat dibatalkan.`, input: { label: 'Ketik ulang NIP untuk konfirmasi', required: true, placeholder: nip, match: nip, matchMsg: 'NIP tidak cocok.' }, ok: 'Hapus Permanen' });
@@ -2476,7 +2478,7 @@ PAGES.kelola = {
   show(p) {
     p = p || {};
     this.tab = p.tab || 'akun';
-    const T = { akun: ['Daftar Akun Pegawai', 'Akun login pegawai (username = NIP). Reset password atau hapus pegawai secara permanen.'], tambah: ['Tambah Pegawai', 'Daftarkan pegawai baru beserta akun loginnya (password awal = NIP).'], import: ['Import Data Pegawai', 'Unggah banyak pegawai sekaligus dari Excel — divalidasi dulu (dry-run) sebelum disimpan.'], admin: ['Akun Admin Unit', 'Kelola operator Admin Unit untuk 19 unit kerja.'] }[this.tab];
+    const T = { akun: ['Daftar Akun Pegawai', 'Akun login pegawai (username = NIP). Buat Kode Aktivasi baru (reset) atau hapus pegawai secara permanen.'], tambah: ['Tambah Pegawai', 'Daftarkan pegawai baru beserta akun loginnya (belum aktif sampai diberi Kode Aktivasi).'], import: ['Import Data Pegawai', 'Unggah banyak pegawai sekaligus dari Excel — divalidasi dulu (dry-run) sebelum disimpan.'], admin: ['Akun Admin Unit', 'Kelola operator Admin Unit untuk 19 unit kerja.'] }[this.tab];
     $('#pg-kelola').innerHTML = pageHead(['Administrasi', 'Kelola Pegawai', T[0]], T[0], T[1]) + `<div class="tabs mb-16">${ROUTES.kelola.sub.map((s) => `<button class="tab ${s[0] === this.tab ? 'on' : ''}" data-act="nav" data-r="kelola" data-tab="${s[0]}">${ic({ akun: 'manage_accounts', tambah: 'person_add', import: 'upload_file', admin: 'admin_panel_settings' }[s[0]], 's16')}${s[1]}</button>`).join('')}</div><div data-kl-body></div>`;
     this.done = true;
     ({ akun: () => this.akunShell(), tambah: () => this.tambah(), import: () => this.importUi(), admin: () => this.admin() })[this.tab]();
@@ -2491,14 +2493,14 @@ PAGES.kelola = {
     const size = 20; let res;
     try { res = await queryPegawai(this.f.q ? { q: this.f.q } : {}, this.page, size); } catch (e) { box.innerHTML = emptyBox('Gagal memuat', e.message, 'error'); return; }
     if (!res.rows.length) { box.innerHTML = emptyBox('Tidak ada akun', 'Tidak ada pegawai yang cocok.', 'person_off'); return; }
-    box.innerHTML = `<div class="tbl-wrap responsive"><table class="tbl"><thead><tr><th>Pegawai</th><th>Username</th><th>Unit Kerja</th><th>Status</th><th class="c-act">Aksi</th></tr></thead><tbody>${res.rows.map((r) => `<tr><td><div class="person">${avatar(r.Nama)}<div><b>${esc(r.Nama)}</b><small>${esc(r.StatusPegawai || '')} · ${esc(r.Golongan || '-')}</small></div></div></td><td class="mono">${esc(r.NIP)}</td><td style="max-width:200px">${esc(r.UnitKerja || '-')}</td><td>${bStatus(r.StatusKeaktifan || 'Aktif')}</td><td class="c-act"><div class="row" style="justify-content:flex-end"><button class="btn btn-xs btn-ghost" data-act="pgDetail" data-nip="${esc(r.NIP)}" data-prefetch="${esc(r.NIP)}" title="Lihat detail" aria-label="Lihat detail">${ic('visibility', 's16')}</button><button class="btn btn-xs btn-outline" data-act="pgReset" data-nip="${esc(r.NIP)}">${ic('lock_reset', 's16')}Reset</button><button class="btn btn-xs btn-danger-o" data-act="pgHapus" data-nip="${esc(r.NIP)}" aria-label="Hapus ${esc(r.Nama)}">${ic('delete', 's16')}</button></div></td></tr>`).join('')}</tbody></table></div>
-      <div class="cards-list">${res.rows.map((r) => `<div class="li-card"><div class="row">${avatar(r.Nama)}<div class="grow" style="min-width:0"><b class="truncate" style="display:block">${esc(r.Nama)}</b><small class="muted mono">${esc(r.NIP)}</small></div></div><div class="row"><button class="btn btn-sm btn-outline grow" data-act="pgReset" data-nip="${esc(r.NIP)}">${ic('lock_reset', 's16')}Reset Password</button><button class="btn btn-sm btn-danger-o" data-act="pgHapus" data-nip="${esc(r.NIP)}" aria-label="Hapus">${ic('delete', 's16')}</button></div></div>`).join('')}</div>${pager(res.total, this.page, size, 'klPage')}`;
+    box.innerHTML = `<div class="tbl-wrap responsive"><table class="tbl"><thead><tr><th>Pegawai</th><th>Username</th><th>Unit Kerja</th><th>Status</th><th class="c-act">Aksi</th></tr></thead><tbody>${res.rows.map((r) => `<tr><td><div class="person">${avatar(r.Nama)}<div><b>${esc(r.Nama)}</b><small>${esc(r.StatusPegawai || '')} · ${esc(r.Golongan || '-')}</small></div></div></td><td class="mono">${esc(r.NIP)}</td><td style="max-width:200px">${esc(r.UnitKerja || '-')}</td><td>${bStatus(r.StatusKeaktifan || 'Aktif')}</td><td class="c-act"><div class="row" style="justify-content:flex-end"><button class="btn btn-xs btn-ghost" data-act="pgDetail" data-nip="${esc(r.NIP)}" data-prefetch="${esc(r.NIP)}" title="Lihat detail" aria-label="Lihat detail">${ic('visibility', 's16')}</button><button class="btn btn-xs btn-outline" data-act="pgReset" data-nip="${esc(r.NIP)}" title="Buat Kode Aktivasi baru (reset password)">${ic('key', 's16')}Kode Aktivasi</button><button class="btn btn-xs btn-danger-o" data-act="pgHapus" data-nip="${esc(r.NIP)}" aria-label="Hapus ${esc(r.Nama)}">${ic('delete', 's16')}</button></div></td></tr>`).join('')}</tbody></table></div>
+      <div class="cards-list">${res.rows.map((r) => `<div class="li-card"><div class="row">${avatar(r.Nama)}<div class="grow" style="min-width:0"><b class="truncate" style="display:block">${esc(r.Nama)}</b><small class="muted mono">${esc(r.NIP)}</small></div></div><div class="row"><button class="btn btn-sm btn-outline grow" data-act="pgReset" data-nip="${esc(r.NIP)}">${ic('key', 's16')}Kode Aktivasi</button><button class="btn btn-sm btn-danger-o" data-act="pgHapus" data-nip="${esc(r.NIP)}" aria-label="Hapus">${ic('delete', 's16')}</button></div></div>`).join('')}</div>${pager(res.total, this.page, size, 'klPage')}`;
   },
 
   tambah() {
     $('[data-kl-body]').innerHTML = `<div class="grid"><div class="g-8"><form class="card" data-submit="klTambah" novalidate><div class="card-h"><div class="card-t"><span class="card-ic">${ic('person_add', 's18')}</span>Data Pegawai Baru</div></div>${formHtml(TAMBAH_SPEC, {}, 'kt-')}
       <div class="row between wrap mt-20" style="border-top:1px solid var(--border);padding-top:16px;gap:10px"><span class="faint" style="font-size:12px">${ic('info', 's14')} Data riwayat (pangkat, jabatan, KGB, keluarga) dilengkapi lewat Daftar Pegawai → Lihat Detail.</span><button class="btn btn-primary">${ic('save', 's18')}Simpan Pegawai</button></div></form></div>
-      <div class="g-4"><div class="card flat"><div class="card-h"><div class="card-t"><span class="card-ic">${ic('tips_and_updates', 's18')}</span>Setelah disimpan</div></div><ul class="stack-8" style="margin:0;padding-left:18px;font-size:12.5px;color:var(--text-2)"><li>Akun login otomatis dibuat: <b>username & password awal = NIP</b>.</li><li>Pegawai diminta mengganti password saat login pertama.</li><li>Status kelengkapan "Belum Lengkap" sampai 6 kategori wajib terisi.</li><li>Untuk banyak pegawai sekaligus gunakan <button class="link-btn" data-act="nav" data-r="kelola" data-tab="import" style="font-size:12.5px">Import Excel</button>.</li></ul></div></div></div>`;
+      <div class="g-4"><div class="card flat"><div class="card-h"><div class="card-t"><span class="card-ic">${ic('tips_and_updates', 's18')}</span>Setelah disimpan</div></div><ul class="stack-8" style="margin:0;padding-left:18px;font-size:12.5px;color:var(--text-2)"><li>Akun login otomatis dibuat (username = NIP) dalam status <b>belum aktif</b> — NIP tidak bisa dipakai sebagai password.</li><li>Buat <b>Kode Aktivasi</b> lalu serahkan/kirim ke pegawai untuk login pertama.</li><li>Pegawai diminta mengganti password saat login pertama.</li><li>Status kelengkapan "Belum Lengkap" sampai 6 kategori wajib terisi.</li><li>Untuk banyak pegawai sekaligus gunakan <button class="link-btn" data-act="nav" data-r="kelola" data-tab="import" style="font-size:12.5px">Import Excel</button>.</li></ul></div></div></div>`;
   },
 
   async admin(force) {
@@ -2582,7 +2584,7 @@ SUBMIT.klTambah = (f) => {
   API.call('kelola.tambah', vals).then((r) => {
     upsertIdx(r.pegawai); invalidateDash(); PAGES.pegawai.done = false;
     f.reset(); $$('.field.err', f).forEach((x) => x.classList.remove('err'));
-    Modal.confirm({ title: 'Pegawai ditambahkan', icon: 'task_alt', msg: `<b>${esc(r.pegawai.Nama)}</b> berhasil didaftarkan.<div class="sk-box mt-12"><div><div class="caps" style="font-size:10px">Username / Password awal</div><span class="mono">${esc(r.pegawai.NIP)}</span></div>${ic('key', 'muted')}</div><p class="muted mt-8" style="font-size:12.5px">Lengkapi data riwayat agar status kelengkapan menjadi Lengkap.</p>`, ok: 'Lengkapi Data Sekarang', cancel: 'Tambah Lagi' }).then((go2) => { if (go2) { go('pegawai'); setTimeout(() => bukaDetailPegawai(r.pegawai.NIP), 50); } });
+    Modal.confirm({ title: 'Pegawai ditambahkan', icon: 'task_alt', msg: `<b>${esc(r.pegawai.Nama)}</b> berhasil didaftarkan. Akun loginnya <b>belum aktif</b> — buat Kode Aktivasi agar pegawai dapat masuk pertama kali.`, ok: 'Buat Kode Aktivasi', cancel: 'Nanti' }).then((ya) => { if (ya) kodeAktivasiPegawai(r.pegawai.NIP, r.pegawai.Nama, false); });
   }).catch((e) => errToast(e, 'Gagal menambah pegawai')).finally(() => { btn.disabled = false; btn.innerHTML = ic('save', 's18') + 'Simpan Pegawai'; });
 };
 ACT.klAdmin = (el) => {
@@ -2596,7 +2598,7 @@ ACT.klAdmin = (el) => {
     const b = m.el.querySelector('[data-ok]'); b.disabled = true; b.innerHTML = '<span class="spin"></span>Menyimpan…';
     API.call('kelola.admin.simpan', Object.assign(vals, { edit: !!a })).then((r) => {
       pg.akun = r.akun; m.close(); if (S.route === 'kelola') pg.admin();
-      if (r.passwordAwal) Modal.confirm({ title: 'Admin Unit dibuat', icon: 'task_alt', msg: `Sampaikan kredensial berikut kepada operator (hanya ditampilkan sekali):<div class="sk-box mt-12"><div><div class="caps" style="font-size:10px">Username</div><span class="mono">${esc(vals.Username)}</span></div></div><div class="sk-box mt-8"><div><div class="caps" style="font-size:10px">Password awal</div><span class="mono" style="font-size:15px">${esc(r.passwordAwal)}</span></div><button class="btn btn-xs btn-soft" data-act="copy" data-v="${esc(r.passwordAwal)}">Salin</button></div>`, ok: 'Selesai', cancel: 'Tutup' });
+      if (r.passwordAwal) Modal.confirm({ title: 'Admin Unit dibuat', icon: 'task_alt', msg: `Sampaikan kredensial berikut kepada operator (hanya ditampilkan sekali). Operator <b>wajib membuat password baru</b> saat login pertama.<div class="sk-box mt-12"><div><div class="caps" style="font-size:10px">Username</div><span class="mono">${esc(vals.Username)}</span></div></div><div class="sk-box mt-8"><div><div class="caps" style="font-size:10px">Password awal</div><span class="mono" style="font-size:15px">${esc(r.passwordAwal)}</span></div><button class="btn btn-xs btn-soft" data-act="copy" data-v="${esc(r.passwordAwal)}">Salin</button></div>`, ok: 'Selesai', cancel: 'Tutup' });
       else toast('ok', 'Admin Unit diperbarui');
     }).catch((e) => { b.disabled = false; b.innerHTML = ic('save', 's18') + 'Simpan'; errToast(e, 'Gagal menyimpan'); });
   };
@@ -2845,16 +2847,16 @@ PAGES.password = {
     const pw = (id, l, ac) => `<div class="field" data-f="${id}"><label for="${id}">${l} <span class="req">*</span></label><div class="pw-wrap"><input class="input" type="password" id="${id}" name="${id}" autocomplete="${ac}" ${id === 'pw-baru' ? 'data-input="pwMeter"' : ''}><button type="button" class="icon-btn eye" data-act="togglePw" data-t="${id}" aria-label="Tampilkan password">${ic('visibility', 's18')}</button></div><div class="ferr" hidden></div></div>`;
     $('#pg-password').innerHTML = pageHead(['Lainnya', 'Ubah Password'], 'Ubah Password', 'Gunakan password yang kuat dan jangan bagikan kepada siapa pun.')
       + `<div class="grid"><div class="g-7"><form class="card" data-submit="pwUbah" novalidate><div class="card-h"><div class="card-t"><span class="card-ic">${ic('lock_reset', 's18')}</span>Ganti Password</div></div>
-        ${S.user.harusGanti ? `<div class="banner warn mb-12">${ic('shield_lock')}<div><b>Anda masih memakai password awal</b><p>Segera ganti untuk melindungi data gaji Anda.</p></div></div>` : ''}
+
         <div class="stack">${pw('pw-lama', 'Password Saat Ini', 'current-password')}<div>${pw('pw-baru', 'Password Baru', 'new-password')}<div class="meter mt-8"><i data-pw-bar style="width:0"></i></div><div class="row between mt-4" style="font-size:12px"><span class="muted" data-pw-lbl>Kekuatan password</span></div></div>${pw('pw-ulang', 'Ulangi Password Baru', 'new-password')}</div>
         <div class="row between wrap mt-20" style="border-top:1px solid var(--border);padding-top:16px;gap:10px"><span class="faint" style="font-size:12px">${ic('devices', 's14')} Sesi di perangkat lain akan berakhir otomatis.</span><button class="btn btn-primary">${ic('save', 's18')}Simpan Password</button></div></form></div>
-        <div class="g-5"><div class="card flat"><div class="card-h"><div class="card-t"><span class="card-ic">${ic('checklist', 's18')}</span>Syarat Password</div></div><div class="stack-8" data-pw-rules>${this.rules('')}</div></div>
-        <div class="card flat mt-16"><div class="row top gap-12"><span class="card-ic warn">${ic('help', 's18')}</span><div><b>Lupa password?</b><p class="muted" style="font-size:12.5px;margin-top:2px">Hubungi Superadmin melalui Pusat Bantuan untuk reset password ke NIP.</p><a class="btn btn-sm btn-outline mt-8" href="${esc(waLink('Halo Superadmin ' + (S.cfg.appName || BRAND.nama) + ', saya perlu bantuan reset password.'))}" target="_blank" rel="noopener">${ic('support_agent', 's18')}Pusat Bantuan</a></div></div></div></div></div>`;
+        <div class="g-5"><div class="card flat"><div class="card-h"><div class="card-t"><span class="card-ic">${ic('checklist', 's18')}</span>Syarat Password</div></div><div class="stack-8" data-pw-rules>${this.rules('')}</div></div>${kartuKontakAkun()}
+        <div class="card flat mt-16"><div class="row top gap-12"><span class="card-ic warn">${ic('help', 's18')}</span><div><b>Lupa password?</b><p class="muted" style="font-size:12.5px;margin-top:2px">Pegawai: pilih <b>Lupa password?</b> di halaman masuk (OTP ke WhatsApp atau email yang terverifikasi) atau minta <b>Kode Aktivasi</b> baru kepada Admin Unit. Admin/Superadmin: hubungi Superadmin.</p><a class="btn btn-sm btn-outline mt-8" href="${esc(waLink('Halo Superadmin ' + (S.cfg.appName || BRAND.nama) + ', saya perlu bantuan reset password.'))}" target="_blank" rel="noopener">${ic('support_agent', 's18')}Pusat Bantuan</a></div></div></div></div></div>`;
     this.done = true;
   },
   rules(p) {
     const u = S.user || {};
-    return [[p.length >= 8, 'Minimal 8 karakter'], [/[A-Za-z]/.test(p), 'Mengandung huruf'], [/\d/.test(p), 'Mengandung angka'], [!!p && p !== String(u.nip || '') && p.toLowerCase() !== String(u.username || '').toLowerCase(), 'Tidak sama dengan NIP/username']].map((r) => `<div class="row" style="font-size:13px;color:${r[0] ? 'var(--success)' : 'var(--text-2)'}">${ic(r[0] ? 'check_circle' : 'radio_button_unchecked', 's18')}${r[1]}</div>`).join('');
+    return [[p.length >= 8, 'Minimal 8 karakter'], [/[A-Za-z]/.test(p), 'Mengandung huruf'], [/\d/.test(p), 'Mengandung angka'], [!!p && (!u.nip || p.indexOf(String(u.nip)) < 0) && p.toLowerCase() !== String(u.username || '').toLowerCase(), 'Tidak memuat NIP/username']].map((r) => `<div class="row" style="font-size:13px;color:${r[0] ? 'var(--success)' : 'var(--text-2)'}">${ic(r[0] ? 'check_circle' : 'radio_button_unchecked', 's18')}${r[1]}</div>`).join('');
   }
 };
 INP.pwMeter = (el) => {
@@ -2867,7 +2869,7 @@ SUBMIT.pwUbah = (f) => {
   const lama = f['pw-lama'].value, baru = f['pw-baru'].value, ulang = f['pw-ulang'].value, errs = {}, u = S.user;
   if (!lama) errs['pw-lama'] = 'Password saat ini wajib diisi.';
   if (baru.length < 8 || !/[A-Za-z]/.test(baru) || !/\d/.test(baru)) errs['pw-baru'] = 'Minimal 8 karakter, mengandung huruf dan angka.';
-  else if (baru === String(u.nip || '') || baru.toLowerCase() === String(u.username).toLowerCase()) errs['pw-baru'] = 'Tidak boleh sama dengan NIP/username.';
+  else if ((u.nip && baru.indexOf(String(u.nip)) >= 0) || baru.toLowerCase() === String(u.username).toLowerCase()) errs['pw-baru'] = 'Tidak boleh memuat NIP/username.';
   else if (baru === lama) errs['pw-baru'] = 'Password baru harus berbeda dari password saat ini.';
   if (!errs['pw-baru'] && ulang !== baru) errs['pw-ulang'] = 'Konfirmasi password tidak sama.';
   if (showErrs(f, errs)) return;
@@ -3432,8 +3434,6 @@ CHG.aqK = (el) => { PAGES.crm.af.kanal = el.value; PAGES.crm.antrean(); };
 ACT.aqMuat = () => Sync.run('Memuat antrean…', PAGES.crm.antrean(true));
 ACT.aqUlang = () => Modal.confirm({ title: 'Ulangi pesan gagal?', icon: 'replay', msg: 'Semua pesan berstatus Gagal dijadwalkan ulang (percobaan direset).', ok: 'Ulangi' }).then((ok) => { if (!ok) return; Sync.run('Menjadwalkan ulang…', API.call('antrian.ulang', { semua: true })).then((r) => { PAGES.crm.aq = r; PAGES.crm.antrean(); toast('ok', r.diulang + ' pesan dijadwalkan ulang'); }).catch((e) => errToast(e)); });
 
-init();
-
 const PT_IC = { kapasitas: 'monitoring', audit: 'policy', arsip: 'inventory_2' };
 const PT_LV = { aman: ['b-ok', 'check_circle', 'Aman', '--chart-4'], waspada: ['b-warn', 'warning', 'Waspada', '--chart-6'], kritis: ['b-bad', 'error', 'Kritis', '--chart-5'] };
 function fmtByte(b) {
@@ -3652,3 +3652,463 @@ ACT.ptArJalan = () => {
 ACT.ptArLanjut = () => PAGES.pantau.jalan({});
 ACT.ptArHenti = () => Modal.confirm({ title: 'Hentikan arsip?', icon: 'stop_circle', msg: 'Baris yang sudah tersalin tetap di arsip & dihapus dari Supabase; sisanya tetap di Supabase. Arsip dapat dimulai lagi kapan saja.', ok: 'Hentikan' })
   .then((ok) => { if (!ok) return; Sync.run('Menghentikan arsip…', API.call('pantau.arsipHentikan', {})).then((r) => { toast('ok', 'Arsip dihentikan', fmtNum(r.n) + ' baris sudah terarsip.'); PAGES.pantau.arsip(true); }).catch((e) => errToast(e)); });
+
+function hp08(v) { let d = digits(v); if (!d) return ''; if (d.indexOf('62') === 0) d = '0' + d.slice(2); else if (d[0] === '8') d = '0' + d; return /^08\d{7,12}$/.test(d) ? d : ''; }
+const hp62 = (v) => { const d = hp08(v); return d ? '62' + d.slice(1) : ''; };
+const samarHp = (h) => (h ? h.slice(0, 4) + '••••' + h.slice(-3) : '');
+const samarEmail = (e) => { e = String(e || ''); const i = e.indexOf('@'); return i > 0 ? e.slice(0, Math.min(2, i)) + '•••' + e.slice(i) : e; };
+
+const DOMAIN_EMAIL = ['gmail.com', 'yahoo.com', 'yahoo.co.id', 'outlook.com', 'hotmail.com', 'icloud.com', 'ymail.com', 'live.com'];
+function jarakTeks(a, b) { const d = Array.from({ length: b.length + 1 }, (_, i) => i); for (let i = 1; i <= a.length; i++) { let p = d[0]; d[0] = i; for (let j = 1; j <= b.length; j++) { const t = d[j]; d[j] = Math.min(d[j] + 1, d[j - 1] + 1, p + (a[i - 1] === b[j - 1] ? 0 : 1)); p = t; } } return d[b.length]; }
+function saranEmail(e) {
+  const m = String(e || '').trim().toLowerCase().match(/^([^@\s]+)@([^@\s]+)$/); if (!m || DOMAIN_EMAIL.indexOf(m[2]) >= 0) return '';
+  let best = '', bd = 3; DOMAIN_EMAIL.forEach((x) => { const k = jarakTeks(m[2], x); if (k < bd) { bd = k; best = x; } });
+  return best ? m[1] + '@' + best : '';
+}
+const saranHtml = () => '<div class="fhint" data-saran hidden></div>';
+INP.saranEmail = (el) => {
+  const box = el.closest('.field, [data-kh-baris]'), h = box && box.querySelector('[data-saran]'); if (!h) return;
+  const s = saranEmail(el.value);
+  h.hidden = !s; h.innerHTML = s ? `${ic('spellcheck', 's14')} Periksa ejaan — maksud Anda <button type="button" class="link-btn" data-act="pakaiSaran" data-v="${esc(s)}" style="font-size:12px">${esc(s)}</button>?` : '';
+};
+ACT.pakaiSaran = (el) => { const box = el.closest('.field, [data-kh-baris]'), i = box && box.querySelector('input[data-input="saranEmail"]'); if (i) { i.value = el.dataset.v; INP.saranEmail(i); i.focus(); } };
+const appUrl = () => S.cfg.appUrl || S.cfg.pwaUrl || BOOT.appUrl || BOOT.pwaUrl || (location.origin + location.pathname.replace(/index\.html$/, ''));
+
+function aturanPwBaru(p, u) {
+  u = u || {};
+  return [[p.length >= 8, 'Minimal 8 karakter'], [/[A-Za-z]/.test(p), 'Mengandung huruf'], [/\d/.test(p), 'Mengandung angka'], [!!p && (!u.nip || p.indexOf(u.nip) < 0) && p.toLowerCase() !== String(u.username || '').toLowerCase(), 'Tidak memuat NIP/username']];
+}
+function errPwBaru(baru, ulang, u) {
+  const e = {};
+  const gagal = aturanPwBaru(baru, u).find((r) => !r[0]);
+  if (gagal) e.baru = gagal[1] === 'Tidak memuat NIP/username' ? 'Password tidak boleh memuat NIP/username.' : 'Minimal 8 karakter, mengandung huruf dan angka.';
+  else if (ulang !== baru) e.ulang = 'Konfirmasi password tidak sama.';
+  return e;
+}
+const pwField = (id, label, ac, extra) => `<div class="field" data-f="${id}"><label for="${id}">${label} <span class="req">*</span></label><div class="pw-wrap"><input class="input" type="password" id="${id}" name="${id}" autocomplete="${ac}" ${extra || ''}><button type="button" class="icon-btn eye" data-act="togglePw" data-t="${id}" aria-label="Tampilkan password">${ic('visibility', 's18')}</button></div><div class="ferr" hidden></div></div>`;
+const aturanHtml = (p, u) => aturanPwBaru(p, u).map((r) => `<div class="row" style="font-size:12.5px;color:${r[0] ? 'var(--success)' : 'var(--text-2)'}">${ic(r[0] ? 'check_circle' : 'radio_button_unchecked', 's16')}${r[1]}</div>`).join('');
+
+const AktivasiAkun = {
+  m: null, info: null, sedang: false,
+
+  mulai(token, info, remember) {
+    S.token = token; S.remember = !!remember;
+    Store.del('pg:tok'); Store.set('pg:tok', JSON.stringify({ token, remember: !!remember, u: info.username }), !!remember);
+    this.buka(info);
+  },
+
+  async periksa() {
+    if (this.m || this.sedang || !S.token) return;
+    this.sedang = true;
+    try { this.buka(await API.call('akun.status', {})); } catch (e) {   } finally { this.sedang = false; }
+  },
+  buka(info) {
+    this.info = info;
+    Poll.stop(); Snap.clear(); Drawer.close(); Pop.close(); while (Modal.closeTop());
+    $('#view-app').hidden = true; $('#view-login').hidden = false; hideSplash();
+    if (this.m) { const lama = this.m; this.m = null; lama.close(); }
+    const pw = !!info.password, kt = !!info.kontak, u = { nip: info.nip, username: info.username };
+    const judul = pw && info.aktivasi ? 'Aktivasi Akun' : pw ? 'Ganti Password Awal' : 'Lengkapi Data Kontak';
+    const intro = pw && info.aktivasi ? 'Selamat datang! Sebelum memakai aplikasi, buat <b>password baru</b> Anda sendiri lalu lengkapi <b>nomor WhatsApp</b> dan <b>email</b>. Kode Aktivasi tidak berlaku lagi setelah ini.'
+      : pw ? 'Akun Anda masih memakai password awal yang dibuat sistem. Buat <b>password baru</b> sebelum melanjutkan.' + (kt ? ' Lengkapi juga <b>nomor WhatsApp</b> dan <b>email</b> Anda.' : '')
+        : 'Nomor <b>WhatsApp</b> dan <b>email</b> akun Anda belum lengkap. Data ini dipakai untuk notifikasi dan untuk mengatur ulang password bila Anda lupa.';
+    const body = `<form data-ak-form novalidate>
+      <div class="row gap-12 mb-12">${avatar(info.nama || info.username)}<div style="min-width:0"><b class="truncate" style="display:block">${esc(info.nama || info.username)}</b><small class="muted mono">${esc(info.nip ? fmtNip(info.nip) : info.username)}</small></div></div>
+      <div class="banner info mb-16">${ic('shield_lock')}<div><p style="margin:0">${intro}</p></div></div>
+      ${pw ? `<div class="f-section"><div class="caps mb-8" style="font-size:11px">Password Baru</div><div class="stack">${pwField('ak-baru', 'Password Baru', 'new-password', 'data-input="akMeter"')}<div class="stack-8" data-ak-aturan>${aturanHtml('', u)}</div>${pwField('ak-ulang', 'Ulangi Password Baru', 'new-password')}</div></div>` : ''}
+      ${kt ? `<div class="f-section ${pw ? 'mt-16' : ''}"><div class="caps mb-8" style="font-size:11px">Kontak Akun</div><div class="stack">
+        <div class="field" data-f="ak-wa"><label for="ak-wa">Nomor WhatsApp <span class="req">*</span></label><div class="input-ic">${ic('call')}<input class="input" id="ak-wa" name="wa" type="tel" inputmode="tel" autocomplete="tel" placeholder="08…" value="${esc(info.noWA || '')}" maxlength="18"></div><div class="ferr" hidden></div><div class="fhint">${info.waDariAdmin ? 'Nomor ini dipakai Admin Unit untuk mengirim Kode Aktivasi. Ubah bila keliru. ' : ''}Dipakai untuk notifikasi dan OTP lupa password.</div></div>
+        <div class="field" data-f="ak-email"><label for="ak-email">Email <span class="req">*</span></label><div class="input-ic">${ic('mail')}<input class="input" id="ak-email" name="email" type="email" inputmode="email" autocomplete="email" placeholder="nama@contoh.com" value="${esc(info.email || '')}" maxlength="120" data-input="saranEmail"></div><div class="ferr" hidden></div>${saranHtml()}<div class="fhint">${info.emailDariAdmin ? 'Kode Aktivasi dikirim ke email ini. ' : ''}Email aktif yang Anda pakai sehari-hari.</div></div>
+      </div></div>` : ''}
+      <div class="banner bad mt-12" data-ak-err hidden>${ic('error')}<div data-ak-err-t></div></div>
+      <button type="submit" hidden></button></form>`;
+    this.m = Modal.open({
+      title: `${ic(pw ? 'how_to_reg' : 'contacts')} ${judul}`, kunci: true, body,
+      foot: `<button class="btn btn-outline" data-ak-keluar>${ic('logout', 's18')}Keluar</button><button class="btn btn-primary" data-ak-ok>${ic('check', 's18')}Simpan &amp; Lanjutkan</button>`,
+      onClose: () => { if (AktivasiAkun.m && AktivasiAkun.m.closed) AktivasiAkun.m = null; }
+    });
+    const el = this.m.el;
+    el.querySelector('[data-ak-ok]').onclick = () => this.simpan();
+    el.querySelector('[data-ak-form]').addEventListener('submit', (e) => { e.preventDefault(); this.simpan(); });
+    el.querySelector('[data-ak-keluar]').onclick = () => Auth.logout('Anda keluar. Login kembali untuk menyelesaikan aktivasi akun.');
+  },
+  async simpan() {
+    const m = this.m; if (!m) return;
+    const el = m.el, info = this.info, val = (n) => { const i = el.querySelector('#' + n); return i ? i.value : ''; };
+    const u = { nip: info.nip, username: info.username }, errs = {};
+    let baru = '';
+    if (info.password) { baru = val('ak-baru'); const e = errPwBaru(baru, val('ak-ulang'), u); if (e.baru) errs['ak-baru'] = e.baru; if (e.ulang) errs['ak-ulang'] = e.ulang; }
+    const wa = hp08(val('ak-wa')), email = val('ak-email').trim().toLowerCase();
+    if (info.kontak) {
+      if (!wa) errs['ak-wa'] = 'Isi nomor WhatsApp yang benar (08… atau 62…).';
+      if (!RE_EMAIL.test(email)) errs['ak-email'] = 'Isi alamat email yang benar.';
+    }
+    el.querySelector('[data-ak-err]').hidden = true;
+    if (showErrs(el, errs)) return;
+    const b = el.querySelector('[data-ak-ok]'); b.disabled = true; b.innerHTML = '<span class="spin"></span>Menyimpan…';
+    try {
+      const r = await API.call('akun.aktivasi', Object.assign({}, info.password ? { baru } : {}, info.kontak ? { NoTelepon: wa, Email: email } : {}));
+      this.m = null; m.close();
+      Auth.start(r.token, r.boot, S.remember);
+      toast('ok', info.password && info.aktivasi ? 'Akun berhasil diaktifkan' : 'Data akun tersimpan', info.password ? 'Gunakan password baru Anda pada login berikutnya.' : 'Terima kasih, data kontak Anda sudah lengkap.', { ms: 6000 });
+    } catch (e) {
+      b.disabled = false; b.innerHTML = ic('check', 's18') + 'Simpan &amp; Lanjutkan';
+      const t = String(e.message || ''), f = /WhatsApp/i.test(t) ? 'ak-wa' : /email/i.test(t) ? 'ak-email' : /password/i.test(t) && info.password ? 'ak-baru' : null;
+      if (f && el.querySelector(`[data-f="${f}"]`)) showErrs(el, { [f]: t });
+      else { el.querySelector('[data-ak-err]').hidden = false; el.querySelector('[data-ak-err-t]').textContent = t || 'Gagal menyimpan. Coba lagi.'; }
+    }
+  }
+};
+INP.akMeter = (el) => { const m = el.closest('.modal'); const box = m && m.querySelector('[data-ak-aturan]'); if (box) box.innerHTML = aturanHtml(el.value, { nip: AktivasiAkun.info && AktivasiAkun.info.nip, username: AktivasiAkun.info && AktivasiAkun.info.username }); };
+
+const LupaPw = {
+  m: null, nip: '', tunggu: null, pilih: [], kanal: 'wa',
+  buka() {
+    const peran = ($('[data-act="loginRole"].on') || {}).dataset || {};
+    if (peran.v !== 'pegawai') { const l = waLink('Halo Superadmin ' + (S.cfg.appName || BOOT.appName || BRAND.nama) + ', saya lupa password akun saya. Username: '); if (l === '#') toast('info', 'Lupa password Admin/Superadmin', 'Hubungi Superadmin untuk reset password akun Anda.', { ms: 8000 }); else window.open(l, '_blank', 'noopener'); return; }
+    this.nip = digits($('#lg-user').value).slice(0, 18); this.pilih = [];
+    this.m = Modal.open({ title: `${ic('lock_reset')} Lupa Password`, static: true, body: '<div data-lp></div>', foot: '<div data-lp-f class="row gap-8" style="width:100%;justify-content:flex-end"></div>', onClose: () => { clearInterval(LupaPw.tunggu); LupaPw.m = null; } });
+    this.langkah1();
+  },
+  isi(body, foot) { if (!this.m) return; this.m.el.querySelector('[data-lp]').innerHTML = body; this.m.el.querySelector('[data-lp-f]').innerHTML = foot; },
+  bantuan() { const l = waLink('Halo Admin, saya perlu Kode Aktivasi baru untuk akun ' + (S.cfg.appName || BOOT.appName || BRAND.nama) + '. NIP: ' + this.nip); return l === '#' ? '' : `<a class="btn btn-outline" href="${esc(l)}" target="_blank" rel="noopener">${ic('support_agent', 's18')}Hubungi Pusat Bantuan</a>`; },
+  perluAdmin(code) { return /TANPA_KANAL|TANPA_WA|TANPA_EMAIL|OTP_NONAKTIF|OTP_GAGAL|BELUM_AKTIF|LOCKED|KUOTA/.test(code || ''); },
+  langkah1(pesan, code) {
+    this.isi(`<form data-lp-form1 novalidate><p class="muted" style="margin-top:0">Kode OTP dikirim lewat <b>WhatsApp</b> atau <b>email</b> yang sudah <b>terverifikasi</b> di akun Anda.</p>
+      <div class="field" data-f="lp-nip"><label for="lp-nip">NIP <span class="req">*</span></label><div class="input-ic">${ic('badge')}<input class="input mono" id="lp-nip" inputmode="numeric" maxlength="18" placeholder="18 digit NIP" value="${esc(this.nip)}" autocomplete="username"></div><div class="ferr" hidden></div></div>
+      ${pesan ? `<div class="banner warn mt-12">${ic('info')}<div><p style="margin:0">${esc(pesan)}</p></div></div>` : ''}
+      <div class="banner info mt-12">${ic('help')}<div><p style="margin:0;font-size:12.5px">Belum pernah aktivasi, atau WhatsApp dan email belum terverifikasi? Minta <b>Kode Aktivasi</b> kepada Admin Unit Anda.</p></div></div><button type="submit" hidden></button></form>`,
+      `${pesan && this.perluAdmin(code) ? this.bantuan() : ''}<button class="btn btn-outline" data-lp-batal>Batal</button><button class="btn btn-primary" data-lp-lanjut>${ic('arrow_forward', 's18')}Lanjut</button>`);
+    const el = this.m.el;
+    el.querySelector('[data-lp-batal]').onclick = () => this.m.close();
+    el.querySelector('[data-lp-lanjut]').onclick = () => this.cari();
+    el.querySelector('[data-lp-form1]').addEventListener('submit', (e) => { e.preventDefault(); this.cari(); });
+  },
+
+  async cari() {
+    const el = this.m.el, nipIn = el.querySelector('#lp-nip');
+    if (nipIn) this.nip = digits(nipIn.value);
+    if (!/^\d{18}$/.test(this.nip)) { if (nipIn) showErrs(el, { 'lp-nip': 'Masukkan NIP 18 digit.' }); return; }
+    const b = el.querySelector('[data-lp-lanjut]'); if (b) { b.disabled = true; b.innerHTML = '<span class="spin"></span>Memeriksa…'; }
+    let r; try { r = await API.post({ action: 'lupa.minta', payload: { nip: this.nip, daftar: true } }); } catch (e) { r = { success: false, message: e.message, code: e.code }; }
+    if (!this.m) return;
+    if (!r.success) { this.langkah1(r.message, r.code); return; }
+    this.pilih = r.data.pilih || []; const k = this.pilih.find((x) => x.aktif) || this.pilih[0]; this.kanal = k ? k.kanal : 'wa';
+    this.langkahKanal();
+  },
+  langkahKanal(pesan, code) {
+    const opsi = this.pilih.map((x) => `<label class="li-card kanal-opt${x.aktif ? '' : ' off'}"><div class="row gap-12"><input type="radio" name="lp-kanal" value="${esc(x.kanal)}" ${x.kanal === this.kanal ? 'checked' : ''} ${x.aktif ? '' : 'disabled'}><span class="card-ic ${x.kanal === 'wa' ? 'ok' : ''}">${(x.kanal === 'wa' ? ic('chat', 's18') : ic('mail', 's18'))}</span><div style="min-width:0"><b style="display:block">${x.kanal === 'wa' ? 'WhatsApp' : 'Email'}</b><small class="muted mono">${esc(x.ke)}</small>${x.aktif ? '' : '<small class="faint" style="display:block">Layanan WhatsApp aplikasi sedang tidak aktif</small>'}</div></div></label>`).join('');
+    this.isi(`<form data-lp-formk novalidate><p class="muted" style="margin-top:0">Kirim kode OTP ke:</p><div class="stack-8">${opsi}</div>
+      ${pesan ? `<div class="banner warn mt-12">${ic('info')}<div><p style="margin:0">${esc(pesan)}</p></div></div>` : ''}<button type="submit" hidden></button></form>`,
+      `${pesan && this.perluAdmin(code) ? this.bantuan() : ''}<button class="btn btn-outline" data-lp-kembali>Kembali</button><button class="btn btn-primary" data-lp-kirim ${this.pilih.some((x) => x.aktif) ? '' : 'disabled'}>${ic('send', 's18')}Kirim OTP</button>`);
+    const el = this.m.el;
+    el.querySelector('[data-lp-kembali]').onclick = () => this.langkah1();
+    el.querySelector('[data-lp-kirim]').onclick = () => this.kirim();
+    el.querySelector('[data-lp-formk]').addEventListener('submit', (e) => { e.preventDefault(); this.kirim(); });
+  },
+  async kirim() {
+    const el = this.m.el, rd = el.querySelector('input[name="lp-kanal"]:checked'); if (rd) this.kanal = rd.value;
+    const b = el.querySelector('[data-lp-kirim]'); if (b) { b.disabled = true; b.innerHTML = '<span class="spin"></span>Mengirim…'; }
+    let r; try { r = await API.post({ action: 'lupa.minta', payload: { nip: this.nip, kanal: this.kanal } }); } catch (e) { r = { success: false, message: e.message, code: e.code }; }
+    if (!this.m) return;
+    if (!r.success) { if (/TANPA_KANAL|BELUM_AKTIF|NOT_FOUND|FORBIDDEN/.test(r.code || '') || !this.pilih.length) this.langkah1(r.message, r.code); else this.langkahKanal(r.message, r.code); return; }
+    this.langkah2(r.data);
+  },
+  langkah2(d) {
+    const u = { nip: this.nip, username: this.nip }, email = d.kanal === 'email';
+    this.isi(`<form data-lp-form2 novalidate><div class="banner ok mb-12">${(email ? ic('mark_email_read') : ic('mark_chat_read'))}<div><p style="margin:0">Kode OTP dikirim ke ${email ? 'email' : 'WhatsApp'} <b class="mono">${esc(d.ke)}</b>. Berlaku ${esc(d.menit)} menit.${email ? ' Bila tidak ada di Kotak Masuk, periksa folder <b>Spam</b>/<b>Promosi</b>.' : ''}</p></div></div>
+      <div class="stack"><div class="field" data-f="lp-otp"><label for="lp-otp">Kode OTP (6 angka) <span class="req">*</span></label><input class="input mono" id="lp-otp" inputmode="numeric" maxlength="6" autocomplete="one-time-code" placeholder="••••••" style="letter-spacing:.3em;font-size:18px"><div class="ferr" hidden></div></div>
+      ${pwField('lp-baru', 'Password Baru', 'new-password', 'data-input="lpMeter"')}<div class="stack-8" data-lp-aturan>${aturanHtml('', u)}</div>${pwField('lp-ulang', 'Ulangi Password Baru', 'new-password')}</div>
+      <div class="banner bad mt-12" data-lp-err hidden>${ic('error')}<div data-lp-err-t></div></div><button type="submit" hidden></button></form>`,
+      `${this.pilih.length > 1 ? `<button class="btn btn-ghost" data-lp-ganti>${ic('swap_horiz', 's18')}Ganti kanal</button>` : ''}<button class="btn btn-ghost" data-lp-ulang disabled>Kirim ulang (60)</button><button class="btn btn-primary" data-lp-simpan>${ic('check', 's18')}Simpan &amp; Masuk</button>`);
+    const el = this.m.el;
+    el.querySelector('[data-lp-simpan]').onclick = () => this.simpan();
+    el.querySelector('[data-lp-form2]').addEventListener('submit', (e) => { e.preventDefault(); this.simpan(); });
+    const g = el.querySelector('[data-lp-ganti]'); if (g) g.onclick = () => { clearInterval(this.tunggu); this.langkahKanal(); };
+    const ul = el.querySelector('[data-lp-ulang]'); let n = 60;
+    clearInterval(this.tunggu); this.tunggu = setInterval(() => { n--; if (!ul.isConnected) return clearInterval(this.tunggu); if (n <= 0) { clearInterval(this.tunggu); ul.disabled = false; ul.textContent = 'Kirim ulang OTP'; } else ul.textContent = `Kirim ulang (${n})`; }, 1000);
+    ul.onclick = () => { ul.disabled = true; ul.innerHTML = '<span class="spin"></span>Mengirim…'; this.kirim(); };
+    setTimeout(() => { const o = el.querySelector('#lp-otp'); if (o) o.focus(); }, 50);
+  },
+  async simpan() {
+    const el = this.m.el, otp = digits(el.querySelector('#lp-otp').value), baru = el.querySelector('#lp-baru').value, errs = {};
+    if (otp.length !== 6) errs['lp-otp'] = 'Masukkan 6 angka kode OTP.';
+    const e = errPwBaru(baru, el.querySelector('#lp-ulang').value, { nip: this.nip, username: this.nip }); if (e.baru) errs['lp-baru'] = e.baru; if (e.ulang) errs['lp-ulang'] = e.ulang;
+    el.querySelector('[data-lp-err]').hidden = true;
+    if (showErrs(el, errs)) return;
+    const b = el.querySelector('[data-lp-simpan]'); b.disabled = true; b.innerHTML = '<span class="spin"></span>Menyimpan…';
+    const rem = $('#lg-remember').checked;
+    let r; try { r = await API.post({ action: 'lupa.reset', payload: { nip: this.nip, otp, baru, remember: rem } }); } catch (x) { r = { success: false, message: x.message }; }
+    if (!this.m) return;
+    if (!r.success) {
+      b.disabled = false; b.innerHTML = ic('check', 's18') + 'Simpan &amp; Masuk';
+      if (/OTP_KEDALUWARSA/.test(r.code) || (/OTP_SALAH/.test(r.code) && /Minta kode baru/.test(r.message))) { if (this.pilih.length) this.langkahKanal(r.message); else this.langkah1(r.message); return; }
+      if (/OTP_SALAH/.test(r.code)) showErrs(el, { 'lp-otp': r.message });
+      else if (/password/i.test(r.message)) showErrs(el, { 'lp-baru': r.message });
+      else { el.querySelector('[data-lp-err]').hidden = false; el.querySelector('[data-lp-err-t]').textContent = r.message; }
+      return;
+    }
+    const m = this.m; this.m = null; m.close(); $('#lg-pass').value = '';
+    if (r.data.wajib) { AktivasiAkun.mulai(r.data.token, r.data.wajib, rem); return; }
+    Auth.start(r.data.token, r.data.boot, rem);
+    toast('ok', 'Password berhasil diganti', 'Anda sudah masuk dengan password baru.', { ms: 6000 });
+  }
+};
+INP.lpMeter = (el) => { const box = el.closest('.modal') && el.closest('.modal').querySelector('[data-lp-aturan]'); if (box) box.innerHTML = aturanHtml(el.value, { nip: LupaPw.nip, username: LupaPw.nip }); };
+ACT.lupaPw = () => LupaPw.buka();
+
+const KodeHasil = {
+  m: null, d: null, ditangani: {},
+
+  pesan(x) {
+    const app = S.cfg.appName || BRAND.nama;
+    return `Yth. ${x.nama},\n\nKode Aktivasi akun *${app}* Anda: *${x.kode}*\nBerlaku s.d. ${fmtWaktu(x.berlaku)}.\n\nCara masuk pertama kali:\n1. Buka ${appUrl()}\n2. Pilih *Pegawai (NIP)*, lalu isi NIP Anda\n3. Ketik Kode Aktivasi di kolom password\n4. Buat password baru, lalu isi nomor WhatsApp & email Anda.\n\nJangan berikan kode ini kepada siapa pun.`;
+  },
+  tampil(d, setelah) {
+    this.d = d; this.ditangani = {}; this.setelah = setelah;
+    const list = d.kode || [];
+    const baris = list.map((x, i) => `<div class="li-card" data-kh="${i}" data-kh-baris><div class="row between wrap" style="gap:8px"><div style="min-width:0"><b class="truncate" style="display:block">${esc(x.nama)}</b><small class="muted mono">${esc(fmtNip(x.nip))}${x.unit && isSA() ? ' · ' + esc(x.unit) : ''}</small></div>
+      <div class="row gap-8"><span class="mono" style="font-size:18px;font-weight:800;letter-spacing:.06em" data-kh-kode>${esc(x.kode)}</span><button type="button" class="btn btn-xs btn-soft" data-act="copy" data-v="${esc(x.kode)}">Salin</button></div></div>
+      <div class="row wrap mt-8" style="gap:8px"><div class="input-ic grow" style="min-width:180px">${ic('call')}<input class="input" data-kh-wa="${i}" type="tel" inputmode="tel" placeholder="No. WhatsApp pegawai (08…)" value="${esc(x.noWA || '')}" maxlength="18"></div><button type="button" class="btn btn-sm btn-ok" data-kh-kirim="${i}" style="min-width:178px;justify-content:center">${ic('send', 's18')}Kirim via WhatsApp</button></div><div class="ferr" data-kh-err="${i}" hidden></div>
+      <div class="row wrap mt-8" style="gap:8px"><div class="input-ic grow" style="min-width:180px">${ic('mail')}<input class="input" data-kh-em="${i}" type="email" inputmode="email" placeholder="Email pegawai (nama@contoh.com)" value="${esc(x.email || '')}" maxlength="120" data-input="saranEmail" aria-label="Email ${esc(x.nama)}"></div><button type="button" class="btn btn-sm btn-soft" data-kh-email="${i}" style="min-width:178px;justify-content:center">${ic('mail', 's18')}Kirim via Email</button></div>${saranHtml()}<div class="ferr" data-kh-eerr="${i}" hidden></div></div>`).join('');
+    const gagal = (d.gagal || []).length ? `<div class="banner warn mb-12">${ic('warning')}<div><b>${d.gagal.length} pegawai dilewati</b><p style="margin:2px 0 0">${d.gagal.map((g) => esc((g.nama || g.nip) + ': ' + g.alasan)).join('<br>')}</p></div></div>` : '';
+    this.m = Modal.open({
+      title: `${ic('key')} Kode Aktivasi (${list.length})`, size: 'lg', kunci: true,
+      body: `${gagal}${list.length ? `<div class="banner info mb-12">${ic('info')}<div><p style="margin:0">Berlaku <b>${esc(d.hari || 7)} hari</b> (s.d. ${esc(fmtWaktu(d.berlaku))}). Kode <b>hanya tampil sekali</b> — kirim lewat WhatsApp Anda, email, atau cetak slip sekarang. Bila terlewat, buat kode baru.</p><p style="margin:4px 0 0">Email dikirim langsung dari akun Google aplikasi, satu per satu. Periksa ejaan alamat sebelum mengirim.</p></div></div><div class="stack-8" style="max-height:52vh;overflow:auto">${baris}</div>` : emptyBox('Tidak ada kode dibuat', 'Semua pegawai terpilih dilewati.', 'info')}`,
+      foot: `${list.length ? `<button class="btn btn-outline" data-kh-cetak>${ic('print', 's18')}Cetak Slip (${list.length})</button>` : ''}<button class="btn btn-primary" data-kh-selesai>Selesai</button>`
+    });
+    const el = this.m.el;
+    el.querySelectorAll('[data-kh-kirim]').forEach((b) => { b.onclick = () => this.kirim(+b.dataset.khKirim); });
+    el.querySelectorAll('[data-kh-email]').forEach((b) => { b.onclick = () => this.kirimEmail(+b.dataset.khEmail); });
+    el.querySelectorAll('[data-kh-em]').forEach((i) => { if (i.value) INP.saranEmail(i); });
+    const c = el.querySelector('[data-kh-cetak]'); if (c) c.onclick = () => { this.cetak(list); list.forEach((x, i) => { this.ditangani[i] = true; }); };
+    el.querySelector('[data-kh-selesai]').onclick = async () => {
+      const sisa = list.filter((x, i) => !this.ditangani[i]).length;
+      if (sisa && !(await Modal.confirm({ title: 'Tutup daftar kode?', icon: 'warning', msg: `<b>${sisa}</b> kode belum dikirim atau dicetak. Kode tidak dapat ditampilkan lagi setelah daftar ini ditutup (buat kode baru bila perlu).`, ok: 'Ya, tutup', cancel: 'Kembali' }))) return;
+      const m = this.m; this.m = null; m.close(); if (this.setelah) this.setelah();
+    };
+  },
+  kirim(i) {
+    const el = this.m.el, x = this.d.kode[i], inp = el.querySelector(`[data-kh-wa="${i}"]`), er = el.querySelector(`[data-kh-err="${i}"]`), no = hp08(inp.value);
+    if (!no) { er.hidden = false; er.innerHTML = ic('error', 's14') + 'Isi nomor WhatsApp pegawai yang benar (08… atau 62…).'; inp.focus(); return; }
+    er.hidden = true;
+    window.open('https:/\/wa.me/' + hp62(no) + '?text=' + encodeURIComponent(this.pesan(x)), '_blank', 'noopener');
+    this.ditangani[i] = true;
+    const b = el.querySelector(`[data-kh-kirim="${i}"]`); b.innerHTML = ic('done_all', 's18') + 'Terkirim — kirim ulang';
+    API.call('aktivasi.wa', { nip: x.nip, nomor: no }).then(() => { x.noWA = no; PAGES.aktivasi.done = false; }).catch((e) => toast('warn', 'Status kirim tidak tercatat', e.message));
+  },
+
+  async kirimEmail(i) {
+    const el = this.m.el, x = this.d.kode[i], inp = el.querySelector(`[data-kh-em="${i}"]`), er = el.querySelector(`[data-kh-eerr="${i}"]`), email = inp.value.trim().toLowerCase();
+    if (!RE_EMAIL.test(email)) { er.hidden = false; er.innerHTML = ic('error', 's14') + 'Isi alamat email pegawai yang benar.'; inp.focus(); return; }
+    er.hidden = true;
+    const b = el.querySelector(`[data-kh-email="${i}"]`); b.disabled = true; b.innerHTML = '<span class="spin"></span>Mengirim…';
+    try {
+      const r = await API.call('aktivasi.email', { nip: x.nip, email, kode: x.kode });
+      this.ditangani[i] = true; x.email = email; PAGES.aktivasi.done = false;
+      b.innerHTML = ic('mark_email_read', 's18') + 'Terkirim — kirim ulang';
+      toast('ok', 'Kode terkirim lewat email', `${x.nama} · ${r.email}${r.sisaKuota < 20 ? ` · sisa kuota email hari ini ${fmtNum(r.sisaKuota)}` : ''}`, { ms: 6000 });
+    } catch (e) {
+      b.innerHTML = ic('mail', 's18') + 'Kirim via Email';
+      er.hidden = false; er.innerHTML = ic('error', 's14') + esc(e.message);
+    } finally { b.disabled = false; }
+  },
+  cetak(list) {
+    const app = S.cfg.appName || BRAND.nama, inst = S.cfg.instansi || BOOT.instansi || '', url = appUrl();
+    let box = document.getElementById('cetak-kode'); if (box) box.remove();
+    box = document.createElement('div'); box.id = 'cetak-kode'; box.className = 'print-area slip-kode';
+    box.innerHTML = list.map((x) => `<div class="sk-slip"><div class="sk-h"><b>${esc(app)}</b><span>${esc(inst)}</span></div><div class="sk-t">KODE AKTIVASI AKUN</div>
+      <table><tr><td>Nama</td><td><b>${esc(x.nama)}</b></td></tr><tr><td>NIP</td><td class="mono">${esc(fmtNip(x.nip))}</td></tr>${x.unit ? `<tr><td>Unit</td><td>${esc(x.unit)}</td></tr>` : ''}</table>
+      <div class="sk-kode mono">${esc(x.kode)}</div><div class="sk-b">Berlaku s.d. ${esc(fmtWaktu(x.berlaku))} · sekali pakai</div>
+      <ol><li>Buka <b>${esc(url)}</b></li><li>Pilih <b>Pegawai (NIP)</b>, isi NIP Anda.</li><li>Ketik Kode Aktivasi di kolom <b>password</b>.</li><li>Buat password baru, lalu isi No. WhatsApp &amp; email.</li></ol><div class="sk-w">Rahasiakan kode ini — jangan berikan kepada siapa pun.</div></div>`).join('');
+    document.body.appendChild(box); document.body.classList.add('cetak-kode');
+    const bersih = () => { document.body.classList.remove('cetak-kode'); const b = document.getElementById('cetak-kode'); if (b) b.remove(); removeEventListener('afterprint', bersih); };
+    addEventListener('afterprint', bersih);
+    setTimeout(() => { window.print(); setTimeout(bersih, 1500); }, 60);
+  }
+};
+
+const AK_ST = {
+  BELUM: ['b-warn', 'hourglass_top', 'Belum aktif'], TANPA_AKUN: ['b-warn', 'person_off', 'Belum ada akun'], KODE: ['b-pri', 'key', 'Kode terbit'],
+  KEDALUWARSA: ['b-bad', 'event_busy', 'Kode kedaluwarsa'], AKTIF: ['b-ok', 'check_circle', 'Aktif'], NONAKTIF: ['b-bad', 'block', 'Akun nonaktif'], WAJIB_GANTI: ['b-warn', 'lock_reset', 'Wajib ganti']
+};
+PAGES.aktivasi = {
+  d: null, f: { q: '', st: 'perlu', unit: '' }, page: 1, pilih: new Set(), size: 25,
+  show(p, sama) {
+    $('#pg-aktivasi').innerHTML = pageHead(['Administrasi', 'Aktivasi Akun'], 'Aktivasi Akun', isSA() ? 'Terbitkan Kode Aktivasi agar pegawai dapat masuk pertama kali tanpa password NIP. Kode berlaku 7 hari dan hangus setelah dipakai.' : 'Terbitkan Kode Aktivasi untuk pegawai di unit Anda. Kode berlaku 7 hari dan hangus setelah dipakai.')
+      + `<div data-ak-kpi></div><div class="card mt-16"><div class="row wrap" style="gap:10px;align-items:flex-end">
+        <div class="field" style="flex:1 1 220px;min-width:0;margin:0"><label for="ak-q">Cari</label><div class="input-ic">${ic('search')}<input class="input" id="ak-q" placeholder="Nama atau NIP" value="${esc(this.f.q)}" data-input="akQ"></div></div>
+        <div class="field" style="flex:1 1 200px;min-width:0;max-width:320px;margin:0"><label for="ak-st">Status</label><select class="select" id="ak-st" data-change="akF" style="width:100%">${[['perlu', 'Perlu kode'], ['', 'Semua status'], ['KODE', 'Kode terbit'], ['AKTIF', 'Aktif']].map((o) => `<option value="${o[0]}" ${o[0] === this.f.st ? 'selected' : ''}>${o[1]}</option>`).join('')}</select></div>
+        ${isSA() ? `<div class="field" style="flex:1 1 200px;min-width:0;max-width:320px;margin:0"><label for="ak-u">Unit Kerja</label><select class="select" id="ak-u" data-change="akF" style="width:100%">${unitOptions(this.f.unit, 'Semua unit')}</select></div>` : ''}
+        <button type="button" class="btn btn-outline" data-act="akSegar">${ic('refresh', 's18')}Muat ulang</button></div>
+        <div class="row between wrap mt-12" style="gap:8px" data-ak-bar></div><div class="mt-12" data-ak-list>${skelRows(6)}</div></div>`;
+    this.done = true;
+    if (!this.d || !sama) this.muat(); else this.render();
+  },
+  async muat() {
+    try { this.d = await API.call('aktivasi.daftar', {}, { retry: 1 }); }
+    catch (e) { const b = $('[data-ak-list]'); if (b) b.innerHTML = emptyBox('Data aktivasi gagal dimuat', e.message, 'error'); return; }
+    this.pilih.clear(); if (S.route === 'aktivasi') this.render();
+  },
+  rows() { return (this.d ? this.d.rows : []).map((r) => ({ nip: String(r[0]), nama: r[1], unit: r[2], st: r[3], berlaku: r[4], wa: r[5], email: r[6], waOk: +r[7] === 1, login: r[8], keaktifan: r[9], viaWa: +r[10] === 1, emOk: +r[11] === 1, viaEmail: +r[12] === 1 })); },
+  boleh(x) { return x.keaktifan === 'Aktif' && x.st !== 'NONAKTIF'; },
+  saring() {
+    const f = this.f, q = String(f.q || '').toLowerCase().trim(), qd = digits(f.q);
+    return this.rows().filter((x) => (!f.unit || x.unit === f.unit) && (!q || x.nama.toLowerCase().indexOf(q) >= 0 || (qd && x.nip.indexOf(qd) >= 0))
+      && (f.st === 'perlu' ? (x.st === 'BELUM' || x.st === 'TANPA_AKUN' || x.st === 'KEDALUWARSA') && x.keaktifan === 'Aktif' : !f.st || x.st === f.st));
+  },
+  render() {
+    const all = this.rows().filter((x) => x.keaktifan === 'Aktif'), n = (s) => all.filter((x) => s.indexOf(x.st) >= 0).length;
+    const aktif = n(['AKTIF']), pct = all.length ? Math.round(aktif / all.length * 100) : 0, kpi = PAGES.dashboard.kpi;
+    $('[data-ak-kpi]').innerHTML = `<div class="kpis k4">${kpi({ ic: 'hourglass_top', tone: 'amber', t: 'Belum Aktif', v: fmtNum(n(['BELUM', 'TANPA_AKUN'])), m: 'perlu Kode Aktivasi' })}${kpi({ ic: 'key', tone: 'blue', t: 'Kode Terbit', v: fmtNum(n(['KODE'])), m: 'menunggu dipakai' })}${kpi({ ic: 'event_busy', tone: 'red', t: 'Kode Kedaluwarsa', v: fmtNum(n(['KEDALUWARSA'])), m: 'buat kode baru' })}${kpi({ ic: 'how_to_reg', tone: 'green', t: 'Sudah Aktif', v: fmtNum(aktif), sub: ' / ' + fmtNum(all.length), m: pct + '% pegawai aktif' })}</div>`;
+    const list = this.saring(), pages = Math.max(1, Math.ceil(list.length / this.size)); if (this.page > pages) this.page = pages;
+    const hal = list.slice((this.page - 1) * this.size, this.page * this.size);
+    const perlu = list.filter((x) => this.boleh(x) && x.st !== 'AKTIF' && x.st !== 'KODE');
+    $('[data-ak-bar]').innerHTML = `<div class="row wrap" style="gap:8px"><button type="button" class="btn btn-sm btn-outline" data-act="akPilihPerlu" ${perlu.length ? '' : 'disabled'}>${ic('checklist', 's18')}Pilih semua yang perlu kode (${fmtNum(Math.min(perlu.length, 300))})</button>${this.pilih.size ? `<button type="button" class="btn btn-sm btn-ghost" data-act="akPilihHapus">Batal pilih</button>` : ''}</div>
+      <button type="button" class="btn btn-primary" data-act="akBuat" ${this.pilih.size ? '' : 'disabled'}>${ic('key', 's18')}Buat Kode Aktivasi${this.pilih.size ? ` (${fmtNum(this.pilih.size)})` : ''}</button>`;
+    const box = $('[data-ak-list]');
+    if (!list.length) { box.innerHTML = emptyBox(this.f.st === 'perlu' ? 'Semua pegawai sudah aktif atau memegang kode' : 'Tidak ada pegawai', this.f.st === 'perlu' ? 'Ubah filter status untuk melihat semua pegawai.' : 'Tidak ada pegawai yang cocok dengan filter.', this.f.st === 'perlu' ? 'task_alt' : 'person_off'); return; }
+    const st = (x) => { const s = AK_ST[x.st] || ['b-mut', 'info', x.st]; return `<span class="badge ${s[0]}">${ic(s[1])}${esc(s[2])}</span>${x.st === 'KODE' || x.st === 'KEDALUWARSA' ? `<small class="faint" style="display:block;margin-top:2px">s.d. ${fmtWaktu(x.berlaku)}${x.viaWa ? ' · via WA' : ''}${x.viaEmail ? ' · via email' : ''}</small>` : ''}`; };
+    const wa = (x) => `<div>${x.wa ? `<span class="mono">${esc(x.wa)}</span>${x.waOk ? ` <span class="badge b-ok" data-tip="WhatsApp terverifikasi">${ic('verified')}OK</span>` : ''}` : '<span class="faint">—</span>'}</div>${x.email ? `<div class="faint truncate" style="font-size:12px;max-width:260px">${esc(x.email)}${x.emOk ? ` <span class="badge b-ok" data-tip="Email terverifikasi">${ic('verified')}OK</span>` : ''}</div>` : ''}`;
+    const tombol = (x) => this.boleh(x) ? `<button type="button" class="btn btn-xs ${x.st === 'AKTIF' ? 'btn-outline' : 'btn-soft'}" data-act="akSatu" data-nip="${esc(x.nip)}">${ic(x.st === 'AKTIF' ? 'lock_reset' : 'key', 's16')}${x.st === 'AKTIF' ? 'Reset (kode baru)' : x.st === 'KODE' ? 'Buat ulang' : 'Buat kode'}</button>` : `<span class="faint" style="font-size:12px">${esc(x.keaktifan !== 'Aktif' ? x.keaktifan : 'Akun nonaktif')}</span>`;
+    const cb = (x) => this.boleh(x) ? `<input type="checkbox" class="cbx" data-change="akCb" data-nip="${esc(x.nip)}" ${this.pilih.has(x.nip) ? 'checked' : ''} aria-label="Pilih ${esc(x.nama)}">` : '';
+    const semua = hal.filter((x) => this.boleh(x)), semuaOn = semua.length && semua.every((x) => this.pilih.has(x.nip));
+    box.innerHTML = `<div class="tbl-wrap responsive"><table class="tbl"><thead><tr><th style="width:36px"><input type="checkbox" class="cbx" data-change="akCbHal" ${semuaOn ? 'checked' : ''} aria-label="Pilih semua di halaman ini"></th><th>Pegawai</th>${isSA() ? '<th>Unit Kerja</th>' : ''}<th>Kontak</th><th>Status</th><th class="c-act">Aksi</th></tr></thead><tbody>${hal.map((x) => `<tr><td>${cb(x)}</td><td><div class="person">${avatar(x.nama)}<div><b>${esc(x.nama)}</b><small class="mono">${esc(fmtNip(x.nip))}</small></div></div></td>${isSA() ? `<td>${esc(x.unit)}</td>` : ''}<td>${wa(x)}</td><td>${st(x)}</td><td class="c-act">${tombol(x)}</td></tr>`).join('')}</tbody></table></div>
+      <div class="cards-list">${hal.map((x) => `<div class="li-card"><div class="row">${cb(x)}${avatar(x.nama)}<div class="grow" style="min-width:0"><b class="truncate" style="display:block">${esc(x.nama)}</b><small class="muted mono">${esc(fmtNip(x.nip))}</small></div></div><div class="row between wrap" style="gap:6px">${st(x)}${tombol(x)}</div><div style="font-size:12.5px">${wa(x)}</div></div>`).join('')}</div>
+      ${pager(list.length, this.page, this.size, 'akPage')}`;
+  },
+  async buat(nips) {
+    nips = [...new Set(nips)].slice(0, 300);
+    const rows = this.rows(), aktif = rows.filter((x) => nips.indexOf(x.nip) >= 0 && x.st === 'AKTIF');
+    const ok = await Modal.confirm({ title: `Buat Kode Aktivasi untuk ${fmtNum(nips.length)} pegawai?`, icon: 'key', msg: `Kode berlaku <b>7 hari</b> dan hanya tampil sekali setelah dibuat.${aktif.length ? `<div class="banner warn mt-12">${ic('warning')}<div><p style="margin:0"><b>${fmtNum(aktif.length)}</b> akun sudah aktif akan <b>di-reset</b>: password lamanya tidak berlaku dan sesi aktifnya berakhir.</p></div></div>` : ''}`, ok: 'Buat Kode' });
+    if (!ok) return;
+    let r; try { r = await Sync.run('Membuat kode…', API.call('aktivasi.buat', { nips })); } catch (e) { errToast(e, 'Gagal membuat kode'); return; }
+    this.pilih.clear();
+    KodeHasil.tampil(r, () => { if (S.route === 'aktivasi') this.muat(); });
+    this.muat();
+  }
+};
+INP.akQ = debounce((el) => { const pg = PAGES.aktivasi; pg.f.q = el.value; pg.page = 1; pg.render(); }, 150);
+CHG.akF = () => { const pg = PAGES.aktivasi; pg.f.st = $('#ak-st').value; const u = $('#ak-u'); pg.f.unit = u ? u.value : ''; pg.page = 1; pg.render(); };
+CHG.akCb = (el) => { const pg = PAGES.aktivasi; if (el.checked) { if (pg.pilih.size >= 300) { el.checked = false; return toast('warn', 'Maksimal 300 pegawai', 'Buat kode per unit kerja.'); } pg.pilih.add(el.dataset.nip); } else pg.pilih.delete(el.dataset.nip); pg.render(); };
+CHG.akCbHal = (el) => { const pg = PAGES.aktivasi; const hal = pg.saring().slice((pg.page - 1) * pg.size, pg.page * pg.size).filter((x) => pg.boleh(x)); hal.forEach((x) => { if (el.checked && pg.pilih.size < 300) pg.pilih.add(x.nip); else if (!el.checked) pg.pilih.delete(x.nip); }); pg.render(); };
+ACT.akPage = (el) => { const pg = PAGES.aktivasi; pg.page = +el.dataset.p || 1; pg.render(); };
+ACT.akSegar = () => { PAGES.aktivasi.muat(); };
+ACT.akPilihPerlu = () => { const pg = PAGES.aktivasi; pg.saring().filter((x) => pg.boleh(x) && x.st !== 'AKTIF' && x.st !== 'KODE').slice(0, 300).forEach((x) => pg.pilih.add(x.nip)); pg.render(); };
+ACT.akPilihHapus = () => { PAGES.aktivasi.pilih.clear(); PAGES.aktivasi.render(); };
+ACT.akBuat = () => { const pg = PAGES.aktivasi; if (pg.pilih.size) pg.buat([...pg.pilih]); };
+ACT.akSatu = (el) => PAGES.aktivasi.buat([el.dataset.nip]);
+
+async function kodeAktivasiPegawai(nip, nama, sudahAktif) {
+  const ok = await Modal.confirm({ title: sudahAktif === false ? 'Buat Kode Aktivasi?' : 'Reset dengan Kode Aktivasi baru?', icon: 'key', msg: `Kode Aktivasi untuk <b>${esc(nama || nip)}</b> berlaku <b>7 hari</b>.${sudahAktif === false ? '' : ' Bila akun sudah aktif, password lamanya <b>tidak berlaku</b> dan seluruh sesi aktifnya berakhir.'}`, ok: 'Buat Kode' });
+  if (!ok) return;
+  try { const r = await Sync.run('Membuat kode…', API.call('aktivasi.buat', { nips: [nip] })); KodeHasil.tampil(r); PAGES.aktivasi.done = false; PAGES.aktivasi.d = null; }
+  catch (e) { errToast(e, 'Gagal membuat kode'); }
+}
+
+function kartuKontakAkun() {
+  if (!isPeg()) return '';
+  const k = S.user.kontak || {}, n = (k.waTerverifikasi ? 1 : 0) + (k.emailTerverifikasi ? 1 : 0);
+  const lencana = n === 2 ? `<span class="badge b-ok">${ic('verified')}Terverifikasi</span>` : n === 1 ? `<span class="badge b-ok">${ic('verified')}1 dari 2 terverifikasi</span>` : `<span class="badge b-warn" data-tip="Verifikasi minimal satu kontak agar bisa mengatur ulang password sendiri bila lupa.">${ic('info')}Belum terverifikasi</span>`;
+  const status = (kanal, nilai, ok) => !nilai ? '' : ok ? `<div class="fhint" style="color:var(--success)">${ic('verified', 's14')} Terverifikasi — dapat dipakai untuk OTP lupa password</div>`
+    : `<div class="row wrap" style="gap:6px;margin-top:4px"><span class="fhint">${ic('info', 's14')} Belum terverifikasi</span><button type="button" class="btn btn-xs btn-soft" data-act="verifKontak" data-k="${kanal}">${ic('verified_user', 's16')}Verifikasi ${esc(kanal === 'wa' ? samarHp(nilai) : samarEmail(nilai))}</button></div>`;
+  return `<form class="card mt-16" data-submit="akKontak" data-kontak-akun novalidate><div class="card-h"><div class="card-t"><span class="card-ic">${ic('contacts', 's18')}</span>Kontak Akun</div>${k.wa || k.email ? lencana : ''}</div>
+    <p class="muted" style="font-size:12.5px;margin:0 0 12px">Dipakai untuk notifikasi dan <b>OTP lupa password</b> (hanya ke kontak terverifikasi). Perubahan dikonfirmasi dengan password Anda, kontak lama akan diberi tahu, dan kontak yang diubah perlu diverifikasi ulang.</p>
+    <div class="fgrid"><div class="field" data-f="kk-wa"><label for="kk-wa">Nomor WhatsApp <span class="req">*</span></label><input class="input" id="kk-wa" name="wa" type="tel" inputmode="tel" value="${esc(k.wa || '')}" maxlength="18" placeholder="08…"><div class="ferr" hidden></div>${status('wa', k.wa, k.waTerverifikasi)}</div>
+    <div class="field" data-f="kk-email"><label for="kk-email">Email <span class="req">*</span></label><input class="input" id="kk-email" name="email" type="email" value="${esc(k.email || '')}" maxlength="120" placeholder="nama@contoh.com" data-input="saranEmail"><div class="ferr" hidden></div>${saranHtml()}${status('email', k.email, k.emailTerverifikasi)}</div></div>
+    <div class="mt-12">${pwField('kk-pw', 'Password Saat Ini', 'current-password')}</div>
+    <div class="row wrap mt-16" style="justify-content:flex-end"><button class="btn btn-primary">${ic('save', 's18')}Simpan Kontak</button></div></form>`;
+}
+function terapkanKontak(k) {
+  S.user.kontak = k;
+  if (S.profil && S.profil.pegawai) Object.assign(S.profil.pegawai, { NoTelepon: k.wa, Email: k.email });
+  PAGES.profil && (PAGES.profil.done = false); PAGES.dashboard.done = false;
+  Snap.save(Object.assign(Snap.load() || {}, { user: S.user, profil: S.profil }));
+}
+SUBMIT.akKontak = (f) => {
+  const wa = hp08(f.wa.value), email = f.email.value.trim().toLowerCase(), pw = f['kk-pw'].value, errs = {};
+  if (!wa) errs['kk-wa'] = 'Isi nomor WhatsApp yang benar (08… atau 62…).';
+  if (!RE_EMAIL.test(email)) errs['kk-email'] = 'Isi alamat email yang benar.';
+  if (!pw) errs['kk-pw'] = 'Masukkan password saat ini.';
+  if (showErrs(f, errs)) return;
+  const b = f.querySelector('.btn-primary'); b.disabled = true; b.innerHTML = '<span class="spin"></span>Menyimpan…';
+  const lama = S.user.kontak || {};
+  API.call('akun.kontak', { password: pw, NoTelepon: wa, Email: email }).then((r) => {
+    terapkanKontak({ wa: r.NoTelepon, email: r.Email, waTerverifikasi: r.waTerverifikasi, emailTerverifikasi: r.emailTerverifikasi });
+    PAGES.password.show();
+    const gugur = (lama.waTerverifikasi && !r.waTerverifikasi) || (lama.emailTerverifikasi && !r.emailTerverifikasi);
+    toast('ok', r.berubah ? 'Kontak akun diperbarui' : 'Tidak ada perubahan', r.berubah ? 'Pemberitahuan dikirim ke kontak lama Anda.' + (gugur ? ' Verifikasi ulang kontak yang baru.' : '') : '', { ms: gugur ? 7000 : 4000 });
+  }).catch((e) => { b.disabled = false; b.innerHTML = ic('save', 's18') + 'Simpan Kontak'; if (/Password/i.test(e.message)) showErrs(f, { 'kk-pw': e.message }); else if (/WhatsApp/.test(e.message)) showErrs(f, { 'kk-wa': e.message }); else if (/email/i.test(e.message)) showErrs(f, { 'kk-email': e.message }); else errToast(e, 'Gagal menyimpan kontak'); });
+};
+
+const VerifKontak = {
+  m: null, kanal: '', tunggu: null, terakhir: {},
+  lbl(k) { return k === 'wa' ? 'Nomor WhatsApp' : 'Email'; },
+  async mulai(kanal, tombol) {
+    const ubah = $('[data-kontak-akun]'), simpan = S.user.kontak || {}, tujuan = kanal === 'wa' ? simpan.wa : String(simpan.email || '').toLowerCase();
+    if (ubah) { const v = kanal === 'wa' ? hp08(ubah.wa.value) : ubah.email.value.trim().toLowerCase(); if (v && v !== tujuan) return toast('warn', 'Simpan kontak dulu', this.lbl(kanal) + ' di formulir berbeda dengan yang tersimpan. Klik Simpan Kontak, lalu verifikasi.', { ms: 7000 }); }
+    const t = this.terakhir[kanal];
+    if (t && t.tujuan === tujuan && Date.now() - t.waktu < (t.d.menit || 5) * 60000 - 15000) { this.buka(kanal, t.d, t.waktu); return; }
+    if (tombol) { tombol.disabled = true; tombol.innerHTML = '<span class="spin"></span>Mengirim…'; }
+    let r; try { r = await API.call('verif.minta', { kanal }); }
+    catch (e) { if (tombol && tombol.isConnected) { tombol.disabled = false; tombol.innerHTML = ic('verified_user', 's16') + 'Coba lagi'; } errToast(e, 'Kode verifikasi gagal dikirim'); return; }
+    if (tombol && tombol.isConnected) { tombol.disabled = false; tombol.innerHTML = ic('verified_user', 's16') + 'Masukkan kode'; }
+    if (r.sudah) { delete this.terakhir[kanal]; terapkanKontak(r.kontak); if (S.route === 'password') PAGES.password.show(); toast('ok', this.lbl(kanal) + ' sudah terverifikasi', ''); return; }
+    this.terakhir[kanal] = { d: r, waktu: Date.now(), tujuan };
+    this.buka(kanal, r, Date.now());
+  },
+  buka(kanal, d, sejak) {
+    this.kanal = kanal; this.sejak = sejak || Date.now(); if (this.m) { const l = this.m; this.m = null; l.close(); }
+    const email = kanal === 'email';
+    this.m = Modal.open({
+      title: `${ic('verified_user')} Verifikasi ${email ? 'Email' : 'WhatsApp'}`, static: true,
+      body: `<form data-vf-form novalidate><div class="banner ok mb-12" data-vf-info>${(email ? ic('mark_email_read') : ic('mark_chat_read'))}<div><p style="margin:0">Kode verifikasi dikirim ke ${email ? 'email' : 'WhatsApp'} <b class="mono">${esc(d.ke)}</b>. Berlaku ${esc(d.menit)} menit.${email ? ' Bila tidak ada di Kotak Masuk, periksa folder <b>Spam</b>/<b>Promosi</b>.' : ''}</p></div></div>
+        <div class="field" data-f="vf-otp"><label for="vf-otp">Kode verifikasi (6 angka) <span class="req">*</span></label><input class="input mono" id="vf-otp" inputmode="numeric" maxlength="6" autocomplete="one-time-code" placeholder="••••••" style="letter-spacing:.3em;font-size:18px"><div class="ferr" hidden></div></div><button type="submit" hidden></button></form>`,
+      foot: `<button class="btn btn-ghost" data-vf-ulang disabled>Kirim ulang (60)</button><button class="btn btn-primary" data-vf-ok>${ic('check', 's18')}Verifikasi</button>`,
+      onClose: () => { clearInterval(VerifKontak.tunggu); VerifKontak.m = null; }
+    });
+    const el = this.m.el;
+    el.querySelector('[data-vf-ok]').onclick = () => this.cek();
+    el.querySelector('[data-vf-form]').addEventListener('submit', (e) => { e.preventDefault(); this.cek(); });
+    el.querySelector('[data-vf-ulang]').onclick = () => this.ulang();
+    this.hitung();
+    setTimeout(() => { const o = el.querySelector('#vf-otp'); if (o) o.focus(); }, 50);
+  },
+  hitung() {
+    const ul = this.m && this.m.el.querySelector('[data-vf-ulang]'); if (!ul) return; let n = Math.max(1, 60 - Math.floor((Date.now() - this.sejak) / 1000));
+    ul.disabled = true; ul.textContent = `Kirim ulang (${n})`;
+    clearInterval(this.tunggu); this.tunggu = setInterval(() => { n--; if (!ul.isConnected) return clearInterval(this.tunggu); if (n <= 0) { clearInterval(this.tunggu); ul.disabled = false; ul.textContent = 'Kirim ulang kode'; } else ul.textContent = `Kirim ulang (${n})`; }, 1000);
+  },
+  async ulang() {
+    const el = this.m.el, ul = el.querySelector('[data-vf-ulang]'); ul.disabled = true; ul.innerHTML = '<span class="spin"></span>Mengirim…';
+    try { const r = await API.call('verif.minta', { kanal: this.kanal }); if (!this.m) return; if (r.sudah) { this.selesai(r.kontak); return; } const k = this.terakhir[this.kanal]; this.terakhir[this.kanal] = { d: r, waktu: Date.now(), tujuan: k ? k.tujuan : '' }; this.sejak = Date.now(); this.hitung(); toast('ok', 'Kode baru dikirim', 'Ke ' + r.ke); }
+    catch (e) { if (!this.m) return; ul.disabled = false; ul.textContent = 'Kirim ulang kode'; showErrs(el, { 'vf-otp': e.message }); }
+  },
+  async cek() {
+    const el = this.m.el, otp = digits(el.querySelector('#vf-otp').value);
+    if (otp.length !== 6) { showErrs(el, { 'vf-otp': 'Masukkan 6 angka kode verifikasi.' }); return; }
+    const b = el.querySelector('[data-vf-ok]'); b.disabled = true; b.innerHTML = '<span class="spin"></span>Memeriksa…';
+    try { const r = await API.call('verif.cek', { kanal: this.kanal, otp }); this.selesai(r.kontak); }
+    catch (e) {
+      if (!this.m) return; b.disabled = false; b.innerHTML = ic('check', 's18') + 'Verifikasi';
+      showErrs(el, { 'vf-otp': e.message });
+      if (/KEDALUWARSA|KONFLIK/.test(e.code || '') || /Minta kode/.test(e.message)) { delete this.terakhir[this.kanal]; clearInterval(this.tunggu); const ul = el.querySelector('[data-vf-ulang]'); ul.disabled = false; ul.textContent = 'Kirim ulang kode'; }
+    }
+  },
+  selesai(k) {
+    const kanal = this.kanal, m = this.m; this.m = null; if (m) m.close(); delete this.terakhir[kanal];
+    terapkanKontak(k); if (S.route === 'password') PAGES.password.show();
+    toast('ok', this.lbl(kanal) + ' terverifikasi', 'Sekarang Anda bisa memakai ' + (kanal === 'wa' ? 'WhatsApp' : 'email') + ' ini untuk OTP lupa password.', { ms: 6000 });
+  }
+};
+ACT.verifKontak = (el) => VerifKontak.mulai(el.dataset.k, el);
+
+function pengingatVerif() {
+  const k = isPeg() && S.user && S.user.kontak; if (!k || k.waTerverifikasi || k.emailTerverifikasi || S.user.darurat) return '';
+  const t = +Store.pref('pg:vfi:' + S.user.username) || 0; if (t && Date.now() - t < 7 * 864e5) return '';
+  return `<div class="banner warn" role="note" data-vf-ingat>${ic('verified_user')}<div class="grow" style="min-width:0"><b>Verifikasi kontak Anda</b><p>Nomor WhatsApp dan email Anda belum terverifikasi. Verifikasi salah satunya agar Anda bisa mengatur ulang password sendiri bila lupa, tanpa menunggu Admin Unit.</p><div class="row wrap mt-8" style="gap:8px"><button type="button" class="btn btn-sm btn-primary" data-act="vfBuka">${ic('verified', 's18')}Verifikasi sekarang</button><button type="button" class="btn btn-sm btn-ghost" data-act="vfNanti">Nanti saja</button></div></div></div>`;
+}
+ACT.vfNanti = (el) => { Store.pref('pg:vfi:' + S.user.username, String(Date.now())); const b = el.closest('[data-vf-ingat]'); if (b) b.remove(); };
+ACT.vfBuka = () => { go('password'); setTimeout(() => { const c = $('[data-kontak-akun]'); if (c) c.scrollIntoView({ behavior: 'smooth', block: 'center' }); }, 120); };
+
+init();
