@@ -1,4 +1,4 @@
-/* CEKUP-GAJI v3.2.2 · build 5452158647 — dibangkitkan oleh build.py dari src/js/*.js */
+/* CEKUP-GAJI v3.2.3 · build be7853c30e — dibangkitkan oleh build.py dari src/js/*.js */
 'use strict';
 
 const $ = (s, el) => (el || document).querySelector(s);
@@ -1476,7 +1476,9 @@ const Detail = {
       return `<div class="stack">
         ${sa ? `<div class="card flat row between wrap"><label class="check"><input type="checkbox" data-change="togTanggungan" ${tidak ? 'checked' : ''}> Tandai <b>Tidak Ada Tanggungan Keluarga</b></label><button class="btn btn-sm btn-primary" data-act="edKel">${ic('person_add', 's18')}Tambah Anggota</button></div>` : o.self ? `<div class="row between wrap"><span class="muted">Data tanggungan untuk perhitungan tunjangan keluarga.</span><button class="btn btn-sm btn-soft" data-act="nav" data-r="ajukan" data-p='{"jenis":"KELUARGA"}'>${ic('edit', 's18')}Ajukan Perubahan</button></div>` : ''}
         ${tidak ? `<div class="banner info">${ic('info')}<div><b>Pegawai menyatakan Tidak Ada Tanggungan Keluarga</b><p>Kategori Tunjangan Keluarga dianggap lengkap.</p></div></div>` : ''}
-        ${d.keluarga.length ? `<div class="grid" style="gap:14px">${d.keluarga.map((k) => this.kelCard(k, sa)).join('')}</div>` : (tidak ? '' : `<div class="card">${emptyBox('Belum ada data keluarga', 'Data pasangan/anak belum terdaftar.', 'family_restroom')}</div>`)}</div>`;
+        ${d.keluarga.length ? `<div class="grid" style="gap:14px">${d.keluarga.map((k) => this.kelCard(k, sa)).join('')}</div>` : (tidak ? '' : `<div class="card">${emptyBox('Belum ada data keluarga', 'Data pasangan/anak belum terdaftar.', 'family_restroom')}</div>`)}
+        ${(d.dokLama || []).length ? `<div class="card"><div class="card-h"><div class="card-t"><span class="card-ic">${ic('history', 's18')}</span>Dokumen dari Aplikasi Lama<span class="chip">${d.dokLama.reduce((s, x) => s + x.docs.length, 0)}</span></div></div>
+          <div class="stack-8">${d.dokLama.map((x) => `<div class="sk-banner"><div style="min-width:0"><div class="caps" style="font-size:10px">${fmtTgl(x.tgl)} · ${esc(x.ringkasan)}</div><div class="docs-list mt-4">${x.docs.map((f) => `<button class="doc-btn" data-act="doc" data-id="${esc(f.id)}" data-t="${esc(f.t)}">${ic('picture_as_pdf', 's18')}${esc(f.t)}</button>`).join('')}</div></div></div>`).join('')}</div></div>` : ''}</div>`;
     }
     const kat = TAB_KAT[tab], list = d[tab] || [];
     const judul = { PANGKAT: 'Riwayat Pangkat/Golongan', JABATAN: 'Riwayat Jabatan', KGB: 'Riwayat Masa Kerja/KGB', UNIT: 'Riwayat Unit Kerja', CUTI: 'Riwayat Cuti' }[kat];
