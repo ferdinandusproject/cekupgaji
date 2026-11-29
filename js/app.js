@@ -1,4 +1,4 @@
-/* CEKUP-GAJI v3.2.3 · build be7853c30e — dibangkitkan oleh build.py dari src/js/*.js */
+/* CEKUP-GAJI v3.2.4 · build b121c75b7b — dibangkitkan oleh build.py dari src/js/*.js */
 'use strict';
 
 const $ = (s, el) => (el || document).querySelector(s);
@@ -1402,6 +1402,7 @@ function memberCard(i, m, o) {
       ${o.sharedDocs ? '' : dropzone(key + '.DokKP4', { label: 'Formulir KP4', req: !(ex && ex.DokKP4) && !o.docOptional, existing: ex ? ex.DokKP4 : '', hint: 'Ditandatangani pimpinan' })}
       ${o.sharedDocs ? '' : dropzone(key + '.DokKK', { label: 'Kartu Keluarga', req: !(ex && ex.DokKK) && !o.docOptional, existing: ex ? ex.DokKK : '', hint: 'KK terbaru / legalisir' })}
       ${tampilKuliah ? dropzone(key + '.DokKuliah', { label: 'Surat Keterangan Aktif Kuliah (PDF)', req: kuliahWajib, existing: ex ? ex.DokKuliah : '', hint: 'Dari perguruan tinggi · berlaku 1 semester' }) : ''}
+      ${tampilKuliah ? `<div class="field" data-f="NomorSuratKuliah"><label>Nomor Surat Keterangan Aktif Kuliah${kuliahWajib ? ' <span class="req">*</span>' : ''}</label><input class="input mono" name="NomorSuratKuliah" value="${esc(m.NomorSuratKuliah || '')}" maxlength="120" placeholder="${esc(ex && ex.NomorSuratKuliah && !m.NomorSuratKuliah ? 'Tersimpan: ' + ex.NomorSuratKuliah : 'mis. 123/UN12/KM/2026')}" autocomplete="off"><div class="ferr" hidden></div><div class="fhint">Wajib bila mengunggah surat baru.</div></div>` : ''}
       ${tampilKuliah ? `<div class="field" data-f="KuliahSemester"><label>Berlaku untuk semester</label><select class="select" name="KuliahSemester">${[semKini, semNext].map((x) => `<option value="${x.kode}" ${x.kode === semPilih ? 'selected' : ''}>${x.label} (s.d. ${fmtTgl(x.akhir, true)})</option>`).join('')}</select><div class="fhint">Dipakai bila Anda mengunggah surat baru.</div></div>` : ''}
     </div></div>` : ''}
   </div>`;
@@ -1412,6 +1413,7 @@ function readMember(card) {
   const m = { ID: card.dataset.id || '', JenisAnggota: g('JenisAnggota'), Nama: g('Nama'), TanggalLahir: g('TanggalLahir'), Pekerjaan: g('Pekerjaan'), Hubungan: g('Hubungan'), AnakKe: digits(g('AnakKe')), StatusASN: asn ? (asn.checked ? 'Ya' : 'Tidak') : '', NIPPasangan: digits(g('NIPPasangan')) };
   const st = card.querySelector('[name="StatusTunjangan"]'); if (st && st.value) m.StatusTunjangan = st.value;
   const ks = card.querySelector('[name="KuliahSemester"]'); if (ks && ks.value) m.KuliahSemester = ks.value;
+  const ns = card.querySelector('[name="NomorSuratKuliah"]'); if (ns) m.NomorSuratKuliah = String(ns.value || '').trim();
   return m;
 }
 function validateMember(card, m, pfx, docOptional, exist, sharedDocs) {
@@ -1420,6 +1422,7 @@ function validateMember(card, m, pfx, docOptional, exist, sharedDocs) {
   if (!m.Nama) errs.Nama = 'Nama wajib diisi.';
   if (!m.TanggalLahir) errs.TanggalLahir = 'Tanggal lahir wajib diisi.'; else if (m.TanggalLahir > todayYmd()) errs.TanggalLahir = 'Tidak boleh di masa depan.';
   if (m.JenisAnggota === 'Pasangan' && m.StatusASN === 'Ya' && !/^\d{18}$/.test(m.NIPPasangan)) errs.NIPPasangan = 'NIP pasangan wajib 18 digit angka.';
+  if (m.JenisAnggota === 'Anak' && FILES.get(key + '.DokKuliah') && !m.NomorSuratKuliah) errs.NomorSuratKuliah = 'Nomor Surat Keterangan Aktif Kuliah wajib diisi.';
   if (!docOptional && m.JenisAnggota) {
     if (!sharedDocs && !FILES.get(key + '.DokKP4') && !(exist && exist.DokKP4)) errs[key + '.DokKP4'] = 'Formulir KP4 (PDF) wajib.';
     if (!sharedDocs && !FILES.get(key + '.DokKK') && !(exist && exist.DokKK)) errs[key + '.DokKK'] = 'Kartu Keluarga (PDF) wajib.';
@@ -1503,6 +1506,7 @@ const Detail = {
       <div class="member-h"><div class="row">${avatar(k.Nama)}<div><b>${esc(k.Nama)}</b><div class="muted" style="font-size:12px">${anak ? `Anak ${k.AnakKe ? 'ke-' + esc(k.AnakKe) : ''} · ${esc(k.Hubungan || 'Kandung')}` : 'Pasangan (Istri/Suami)'}</div></div></div>${bStatus(k.StatusTunjangan || 'Aktif')}</div>
       <dl class="kv"><div><dt>Tanggal Lahir</dt><dd>${fmtTgl(k.TanggalLahir)}</dd></div><div><dt>Usia</dt><dd>${u === null ? '—' : u + ' tahun'}</dd></div><div><dt>Pekerjaan</dt><dd>${esc(k.Pekerjaan || '—')}</dd></div>${anak ? '' : `<div><dt>Pasangan ASN</dt><dd>${esc(k.StatusASN || 'Tidak')}${k.NIPPasangan ? `<div class="mono muted">${fmtNip(k.NIPPasangan)}</div>` : ''}</dd></div>`}</dl>
       ${anak && ki.sampai ? `<div class="muted" style="font-size:12px">${ic('school', 's16')} Surat Aktif Kuliah semester ${esc(semesterDari(ki.sampai).label)} — berlaku s.d. <b>${fmtTgl(ki.sampai)}</b></div>` : ''}
+      ${anak && k.NomorSuratKuliah ? `<div class="sk-box"><div><div class="caps" style="font-size:10px">Nomor Surat Keterangan Aktif Kuliah</div><span class="mono">${esc(k.NomorSuratKuliah)}</span></div>${ic('school', 'muted')}</div>` : ''}
       ${kuliahBanner}
       <div class="row wrap between"><div class="docs-list">${docs.length ? docs.map((x) => `<button class="doc-btn" data-act="doc" data-id="${esc(k[x[0]])}" data-t="${esc(x[1] + ' — ' + k.Nama)}">${ic('picture_as_pdf', 's18')}${x[1]}</button>`).join('') : '<span class="faint" style="font-size:12px">Belum ada dokumen</span>'}</div>
       ${sa ? `<div class="row"><button class="btn btn-xs btn-outline" data-act="edKel" data-id="${esc(k.ID)}">${ic('edit', 's16')}Edit</button><button class="btn btn-xs btn-ghost" data-act="hapusKel" data-id="${esc(k.ID)}" style="color:var(--danger)" aria-label="Hapus">${ic('delete', 's16')}</button></div>` : ''}</div></div></div>`;
@@ -1641,12 +1645,12 @@ const CMP_F = {
   KGB: [['MasaKerja', 'Masa Kerja'], ['GajiPokok', 'Gaji Pokok'], ['TglDitetapkan', 'Tgl Penetapan'], ['TglBerlaku', 'Tgl Berlaku'], ['NomorSK', 'Nomor SK']],
   UNIT: [['UnitKerja', 'Unit Kerja'], ['TglDitetapkan', 'Tgl Penetapan'], ['TglBerlaku', 'Tgl Berlaku'], ['NomorSK', 'Nomor SK']]
 };
-const KEL_F = [['Nama', 'Nama'], ['TanggalLahir', 'Tanggal Lahir'], ['Pekerjaan', 'Pekerjaan'], ['Hubungan', 'Status Anak'], ['AnakKe', 'Anak ke-'], ['StatusASN', 'Pasangan ASN'], ['NIPPasangan', 'NIP Pasangan']];
+const KEL_F = [['Nama', 'Nama'], ['TanggalLahir', 'Tanggal Lahir'], ['Pekerjaan', 'Pekerjaan'], ['Hubungan', 'Status Anak'], ['AnakKe', 'Anak ke-'], ['NomorSuratKuliah', 'No. Surat Aktif Kuliah'], ['StatusASN', 'Pasangan ASN'], ['NIPPasangan', 'NIP Pasangan']];
 function fmtVal(k, v) {
   if (v === '' || v === null || v === undefined) return '<span class="faint">—</span>';
   if (/^Tgl|TanggalLahir/.test(k)) return fmtTgl(v);
   if (k === 'GajiPokok') return fmtRp(v);
-  if (k === 'NIPPasangan' || k === 'NIK' || k === 'NomorSK') return `<span class="mono">${k === 'NIPPasangan' ? fmtNip(v) : esc(v)}</span>`;
+  if (k === 'NIPPasangan' || k === 'NIK' || k === 'NomorSK' || k === 'NomorSuratKuliah') return `<span class="mono">${k === 'NIPPasangan' ? fmtNip(v) : esc(v)}</span>`;
   return esc(v);
 }
 const Cmp = {
@@ -1675,7 +1679,7 @@ const Cmp = {
       const bersama = [['DokKP4', 'Formulir KP4'], ['DokKK', 'Kartu Keluarga']].filter((x) => dok[x[0]]);
       return `<div class="stack">${bersama.length ? `<div class="sk-banner"><div style="min-width:0"><div class="caps" style="font-size:10px">Dokumen usulan (berlaku untuk seluruh anggota)</div><div class="docs-list mt-4">${bersama.map((x) => `<button class="doc-btn" data-act="doc" data-id="${esc(dok[x[0]])}" data-t="${esc(x[1])}">${ic('picture_as_pdf', 's18')}${x[1]}</button>`).join('')}</div></div></div>` : ''}${this.lampiran(dok)}${(dj.anggota || []).map((a, i) => {
         const ex = a.ID ? lama[a.ID] : null, u = usia(a.TanggalLahir), anak = a.JenisAnggota === 'Anak';
-        const fields = KEL_F.filter((f) => anak ? ['StatusASN', 'NIPPasangan'].indexOf(f[0]) < 0 : ['Hubungan', 'AnakKe'].indexOf(f[0]) < 0);
+        const fields = KEL_F.filter((f) => anak ? ['StatusASN', 'NIPPasangan'].indexOf(f[0]) < 0 && (f[0] !== 'NomorSuratKuliah' || a.NomorSuratKuliah || (ex && ex.NomorSuratKuliah)) : ['Hubungan', 'AnakKe', 'NomorSuratKuliah'].indexOf(f[0]) < 0);
         const docs = [['DokKP4', 'KP4'], ['DokKK', 'Kartu Keluarga'], ['DokKuliah', 'Surat Aktif Kuliah']].map((x) => { const baru = dok['a' + i + '.' + x[0]], lamaId = ex && !(x[0] !== 'DokKuliah' && dok[x[0]]) ? ex[x[0]] : ''; return baru ? `<button class="doc-btn" data-act="doc" data-id="${esc(baru)}" data-t="${esc(x[1] + ' — ' + a.Nama)}">${ic('picture_as_pdf', 's18')}${x[1]} <span class="badge b-pri" style="padding:1px 6px">baru</span></button>` : lamaId ? `<button class="doc-btn" data-act="doc" data-id="${esc(lamaId)}" data-t="${esc(x[1] + ' — ' + a.Nama)}">${ic('picture_as_pdf', 's18')}${x[1]} <span class="faint" style="font-size:11px">tersimpan</span></button>` : ''; }).join('');
         return `<div class="member ${anak ? 'anak' : ''} ${anak && u >= 21 ? 'warn' : ''}"><div class="member-h"><div class="row wrap"><span class="badge b-pri">Anggota ${i + 1}</span><b>${anak ? 'Anak' : 'Pasangan'} — ${esc(a.Nama)}</b>${ex ? `<span class="badge b-info">${ic('sync')}Perbarui data</span>` : sb._lama ? `<span class="badge b-mut">${ic('history')}Aplikasi lama</span>` : `<span class="badge b-ok">${ic('person_add')}Anggota baru</span>`}${u !== null ? `<span class="badge ${anak && u >= 21 ? 'b-warn' : 'b-mut'}">${u} tahun</span>` : ''}</div></div>
           ${ex ? `<div class="cmp">${this.col('Data Terdaftar', '<span class="badge b-mut">Sebelum</span>', fields, ex)}${this.col('Data Diajukan', '<span class="badge b-pri">Baru</span>', fields, a, ex, true)}</div>` : `<div class="kv c3">${fields.map((f) => `<div><dt>${f[1]}</dt><dd>${fmtVal(f[0], a[f[0]])}</dd></div>`).join('')}</div>`}
@@ -1964,7 +1968,7 @@ CHG.ajkTarget = (el) => { const pg = PAGES.ajukan; pg.st.nip = el.value; pg.st.s
 SUBMIT.ajkNip = (f) => { const n = digits(f.nip.value); if (n.length !== 18) return toast('warn', 'NIP tidak valid', 'Masukkan 18 digit NIP.'); const pg = PAGES.ajukan; pg.st.nip = n; pg.st.sent = null; pg.renderBody(); };
 SUBMIT.ajukan = (f) => PAGES.ajukan.submit(f);
 ACT.kelAdd = (el) => PAGES.ajukan.addMember({ JenisAnggota: el.dataset.j });
-ACT.kelPerbarui = (el) => { const d = PAGES.ajukan.det(), k = d.keluarga.find((x) => x.ID === el.dataset.id); if (k) PAGES.ajukan.addMember(Object.assign({}, k), k); };
+ACT.kelPerbarui = (el) => { const d = PAGES.ajukan.det(), k = d.keluarga.find((x) => x.ID === el.dataset.id); if (k) PAGES.ajukan.addMember(Object.assign({}, k, { NomorSuratKuliah: '' }), k); };
 ACT.memDel = (el) => {
   const c = el.closest('[data-member]'), box = c.closest('[data-roster]');
   clearFiles(`${(box._ctx || {}).pfx || 'kel'}:a${c.dataset.member}.`);
