@@ -7,7 +7,7 @@
    • Font & pustaka CDN berversi: cache dulu (tidak berubah).
    Nama cache otomatis berganti setiap build → versi lama dibersihkan.
    ===================================================================== */
-const CACHE_NAME = 'cekup-gaji-v3.4.0-57f22128ce';
+const CACHE_NAME = 'cekup-gaji-v3.5.1-ef3d36936b';
 const RUNTIME = 'cekup-gaji-runtime-v1';
 const STATIC_ASSETS = ['./', './index.html', './css/style.css', './js/app.js', './js/config.js', './manifest.json',
   './icons/icon-192.png', './icons/icon-512.png', './icons/icon-maskable-512.png', './icons/apple-touch-icon.png', './icons/favicon-32.png'];

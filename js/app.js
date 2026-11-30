@@ -1,4 +1,4 @@
-/* CEKUP-GAJI v3.4.0 · build 57f22128ce — dibangkitkan oleh build.py dari src/js/*.js */
+/* CEKUP-GAJI v3.5.1 · build ef3d36936b — dibangkitkan oleh build.py dari src/js/*.js */
 'use strict';
 
 const $ = (s, el) => (el || document).querySelector(s);
@@ -20,6 +20,15 @@ const pad2 = (n) => String(n).padStart(2, '0');
 const todayYmd = () => { const d = new Date(); return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`; };
 const ymdOf = (d) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
 function fmtTgl(s, short) { const m = String(s || '').match(/^(\d{4})-(\d{2})-(\d{2})/); if (!m) return s ? esc(s) : '—'; return `${+m[3]} ${(short ? BLS : BLN)[+m[2] - 1]} ${m[1]}`; }
+
+const ymGeser = (ym, n) => { const d = new Date(+String(ym).slice(0, 4), +String(ym).slice(5, 7) - 1 + n, 1); return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}`; };
+const namaBulan = (ym) => (/^\d{4}-\d{2}$/.test(String(ym)) ? BLN[+ym.slice(5, 7) - 1] + ' ' + ym.slice(0, 4) : String(ym || ''));
+
+function fieldGaji(id, lama, hint) {
+  const kini = todayYmd().slice(0, 7), daftar = Array.from({ length: 7 }, (_, i) => ymGeser(kini, i)), pilih = lama || ymGeser(kini, 1);
+  if (lama && daftar.indexOf(lama) < 0) daftar.unshift(lama);
+  return `<div class="field" data-f="BerlakuGaji"><label for="${id}">Berlaku untuk gaji bulan <span class="req">*</span></label><select class="select" id="${id}" name="BerlakuGaji">${daftar.map((ym) => `<option value="${esc(ym)}" ${ym === pilih ? 'selected' : ''}>${esc(namaBulan(ym))}${ym === lama ? ' (tersimpan)' : ym === kini ? ' (bulan ini)' : ''}</option>`).join('')}</select><div class="fhint">${hint || 'Bulan gaji yang memuat perubahan ini — untuk input aplikasi Taspen.'}</div></div>`;
+}
 function fmtWaktu(s) { const m = String(s || '').match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/); return m ? `${+m[3]} ${BLS[+m[2] - 1]} ${m[1]}, ${m[4]}.${m[5]}` : fmtTgl(s, true); }
 function relWaktu(s) {
   const m = String(s || '').match(/^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2}))?/); if (!m) return '';
@@ -205,6 +214,7 @@ const Modal = {
           const bad = (o.input.required && !v) ? 'Wajib diisi.' : (o.input.match && v !== o.input.match ? (o.input.matchMsg || 'Tidak cocok.') : '');
           if (bad) { er.hidden = false; er.innerHTML = ic('error', 's14') + esc(bad); m.el.querySelector('#cf-in').focus(); return; }
         }
+        if (o.baca) o.baca(m.el);
         done = true; m.close(); res(v);
       };
     });
@@ -373,7 +383,7 @@ const emptyBox = (judul, teks, icon, aksi) => `<div class="empty"><div class="e-
 const skelRows = (n, h) => Array.from({ length: n || 4 }, () => `<div class="skel" style="height:${h || 44}px;margin-bottom:10px"></div>`).join('');
 
 function bStatus(s) {
-  const m = { Disetujui: ['b-ok', 'check_circle'], Aktif: ['b-ok', 'check_circle'], Lengkap: ['b-ok', 'check_circle'], Pending: ['b-warn', 'schedule'], 'Belum Lengkap': ['b-warn', 'warning'], Ditolak: ['b-bad', 'cancel'], 'Tidak Aktif': ['b-bad', 'block'], Mengirim: ['b-pri', 'cloud_upload'], Gagal: ['b-bad', 'error'], Pensiun: ['b-mut', 'elderly'], Pindah: ['b-info', 'move_up'], Meninggal: ['b-mut', 'sentiment_sad'] };
+  const m = { Disetujui: ['b-ok', 'check_circle'], Aktif: ['b-ok', 'check_circle'], Lengkap: ['b-ok', 'check_circle'], Pending: ['b-warn', 'schedule'], 'Belum Lengkap': ['b-warn', 'warning'], Ditolak: ['b-bad', 'cancel'], 'Tidak Aktif': ['b-bad', 'block'], 'Tidak Ditanggung': ['b-mut', 'person_off'], Mengirim: ['b-pri', 'cloud_upload'], Gagal: ['b-bad', 'error'], Pensiun: ['b-mut', 'elderly'], Pindah: ['b-info', 'move_up'], Meninggal: ['b-mut', 'sentiment_sad'] };
   const x = m[s] || ['b-mut', 'info'];
   return `<span class="badge ${x[0]}">${ic(x[1])}${esc(s === 'Mengirim' ? 'Mengirim…' : s)}</span>`;
 }
@@ -392,6 +402,7 @@ const ROUTES = {
   riwayat: { label: 'Riwayat Pengajuan', icon: 'history', group: 'UTAMA', roles: ALL },
   pegawai: { label: 'Daftar Pegawai', icon: 'badge', group: 'UTAMA', roles: ADM },
   aktivasi: { label: 'Aktivasi Akun', icon: 'how_to_reg', group: 'ADMINISTRASI', roles: ADM },
+  mutasi: { label: 'Mutasi Tunjangan Anak', icon: 'family_restroom', group: 'ADMINISTRASI', roles: ADM },
   persetujuan: { label: 'Persetujuan', icon: 'verified', group: 'UTAMA', roles: SA, badge: () => S.badge.persetujuan },
   kelola: { label: 'Kelola Pegawai', icon: 'group', group: 'ADMINISTRASI', roles: SA, sub: [['akun', 'Daftar Akun'], ['tambah', 'Tambah Pegawai'], ['import', 'Import Pegawai'], ['admin', 'Akun Admin Unit']] },
   gaji: { label: 'Rincian Gaji', icon: 'receipt_long', group: 'ADMINISTRASI', roles: SA, sub: [['input', 'Input Manual'], ['import', 'Import Gaji']] },
@@ -1075,7 +1086,7 @@ PAGES.dashboard = {
   alItem(a, self) {
     const c = this.hchip(a);
     const act = self ? `data-act="nav" data-r="ajukan" ${dp({ jenis: 'KELUARGA' })}` : `data-act="pgDetail" data-nip="${esc(a.nip)}" data-tab="keluarga"`;
-    const sub = a.tipe === 'KULIAH' ? `Surat Aktif Kuliah berakhir ${fmtTgl(a.berlaku, true)}` : `21 th pada ${fmtTgl(a.tgl21, true)} · Surat kuliah ${a.dok === 'Sudah' ? 'sudah' : 'belum'} diunggah`;
+    const sub = (a.tipe === 'KULIAH' ? `Surat Aktif Kuliah berakhir ${fmtTgl(a.berlaku, true)}` : `21 th pada ${fmtTgl(a.tgl21, true)} · Surat kuliah ${a.dok === 'Sudah' ? 'sudah' : 'belum'} diunggah`) + (a.mutasi ? ` · mutasi ${fmtTgl(a.mutasi, true)}` : '');
     return `<button type="button" class="al-item" ${act}><span style="min-width:0;flex:1"><b>${esc(a.anak)}${self ? '' : ` <span class="muted" style="font-weight:500">(anak ${esc(a.pegawai)})</span>`}</b><small>${self ? '' : esc(a.unit) + ' · '}${sub}</small></span><span class="hchip ${c[0]}">${c[1]}</span></button>`;
   },
   cAlert(alerts, judul, opsi) {
@@ -1092,13 +1103,13 @@ PAGES.dashboard = {
     if (a.tipe === 'KULIAH') {
       return `<div class="mini alert-mini ${a.hari <= 7 ? 'h30' : ''}"><div class="grow" style="min-width:0"><div class="row between"><b class="truncate">${ic('school', 's16')} ${esc(a.anak)}</b><span class="badge ${a.hari <= 7 ? 'b-bad' : 'b-warn'}">SK Kuliah</span></div>
         <small>${self ? '' : esc(a.pegawai) + ' · ' + esc(a.unit) + ' · '}Surat Aktif Kuliah berakhir <b style="display:inline;font-size:11.5px">${fmtTgl(a.berlaku, true)}</b> (${a.hari > 0 ? a.hari + ' hari lagi' : a.hari === 0 ? 'hari ini' : 'sudah lewat'})</small>
-        <small>Wajib unggah surat semester berikutnya — berlaku 1 semester.</small></div></div>`;
+        <small>Wajib unggah surat semester berikutnya${a.mutasi ? ` sebelum <b style="display:inline;font-size:11.5px">${fmtTgl(a.mutasi, true)}</b> (tanggal mutasi gaji)` : ''} — berlaku 1 semester.</small></div></div>`;
     }
     const cls = a.tipe === 'H-90' ? '' : 'h30';
     const lbl = a.tipe === 'LEWAT' ? 'Lewat 21 th' : a.tipe;
     return `<div class="mini alert-mini ${cls}"><div class="grow" style="min-width:0"><div class="row between"><b class="truncate">${ic(a.tipe === 'H-90' ? 'warning' : 'error', 's16')} ${esc(a.anak)}</b><span class="badge ${a.tipe === 'H-90' ? 'b-warn' : 'b-bad'}">${lbl}</span></div>
       <small>${self ? '' : esc(a.pegawai) + ' · ' + esc(a.unit) + ' · '}21 th pada <b style="display:inline;font-size:11.5px">${fmtTgl(a.tgl21, true)}</b> (${a.hari > 0 ? a.hari + ' hari lagi' : 'sudah lewat'})</small>
-      <small>Surat Aktif Kuliah: ${a.dok === 'Sudah' ? '<span style="color:var(--success);font-weight:600">sudah diunggah</span>' : '<span style="color:var(--danger);font-weight:600">belum diunggah</span>'}</small></div></div>`;
+      <small>Surat Aktif Kuliah: ${a.dok === 'Sudah' ? '<span style="color:var(--success);font-weight:600">sudah diunggah</span>' : '<span style="color:var(--danger);font-weight:600">belum diunggah</span>'}${a.mutasi ? ` · diproses mutasi <b style="display:inline;font-size:11.5px">${fmtTgl(a.mutasi, true)}</b>` : ''}</small></div></div>`;
   },
   tabelTerbaru(rows, judul, cols, nPending) {
     const self = cols === 'self';
@@ -1280,7 +1291,7 @@ const FS = {
   ]
 };
 const FS_LABEL = {}; Object.keys(FS).forEach((k) => FS[k].forEach((f) => { FS_LABEL[f.k] = f.l; }));
-Object.assign(FS_LABEL, { Pangkat: 'Pangkat', UnitKerja: 'Unit Kerja', JenisAnggota: 'Jenis Anggota', TanggalLahir: 'Tanggal Lahir', Pekerjaan: 'Pekerjaan', Hubungan: 'Hubungan', AnakKe: 'Anak ke-', StatusASN: 'Pasangan ASN', NIPPasangan: 'NIP Pasangan', StatusTunjangan: 'Status Tunjangan' });
+Object.assign(FS_LABEL, { Pangkat: 'Pangkat', UnitKerja: 'Unit Kerja', JenisAnggota: 'Jenis Anggota', TanggalLahir: 'Tanggal Lahir', Pekerjaan: 'Pekerjaan', Hubungan: 'Hubungan', AnakKe: 'Anak ke-', StatusASN: 'Pasangan ASN', NIPPasangan: 'NIP Pasangan', StatusTunjangan: 'Status Tunjangan', Tanggungan: 'Usulan Tanggungan' });
 
 function golOptions(val) {
   const pns = S.master.pangkat.filter((p) => p.j !== 'PPPK'), pppk = S.master.pangkat.filter((p) => p.j === 'PPPK');
@@ -1380,7 +1391,8 @@ function memberCard(i, m, o) {
   m = m || { JenisAnggota: '' };
   const pfx = o.pfx || 'kel', key = `${pfx}:a${i}`;
   const umur = usia(m.TanggalLahir), anak = m.JenisAnggota === 'Anak', pas = m.JenisAnggota === 'Pasangan';
-  const perluKuliah = anak && umur !== null && umur >= 21;
+  const tdkTanggung = anak && m.Tanggungan === 'Tidak Ditanggung', lewat25 = anak && umur !== null && umur >= 25;
+  const perluKuliah = anak && umur !== null && umur >= 21 && !tdkTanggung && !lewat25;
   const ex = m.ID && o.existing ? o.existing : null, exK = kuliahInfo(ex);
   const h21 = anak ? hariMenuju21(m.TanggalLahir) : null, kuliahSegera = anak && !perluKuliah && h21 !== null && h21 <= 90;
   const tampilKuliah = perluKuliah || kuliahSegera;
@@ -1399,11 +1411,14 @@ function memberCard(i, m, o) {
       <div class="field ${pas ? 'span2' : ''}" data-f="Pekerjaan"><label>Pekerjaan</label><input class="input" name="Pekerjaan" value="${esc(m.Pekerjaan || '')}" maxlength="100" placeholder="${anak ? 'mis. Pelajar/Mahasiswa' : 'mis. Wiraswasta'}"></div>
       ${anak ? `<div class="field" data-f="Hubungan"><label>Status Anak</label><select class="select" name="Hubungan">${optList(['Kandung', 'Tiri', 'Angkat'], m.Hubungan || 'Kandung', '— Pilih —')}</select></div>
       <div class="field" data-f="AnakKe"><label>Anak ke-</label><input class="input" name="AnakKe" value="${esc(m.AnakKe || '')}" inputmode="numeric" maxlength="2" placeholder="1"></div>` : ''}
-      ${o.sa && m.ID ? `<div class="field" data-f="StatusTunjangan"><label>Status Tunjangan</label><select class="select" name="StatusTunjangan">${optList(['Aktif', 'Tidak Aktif'], m.StatusTunjangan, '— Tetap —')}</select></div>` : ''}
+      ${o.sa && m.ID ? `<div class="field" data-f="StatusTunjangan"><label>Status Tunjangan</label><select class="select" name="StatusTunjangan">${optList(['Aktif', 'Tidak Aktif', 'Tidak Ditanggung'], m.StatusTunjangan, '— Tetap —')}</select><div class="fhint">Maks. 1 suami/istri + 2 anak Aktif</div></div>` : ''}
+      ${anak && !(o.sa && m.ID) ? `<div class="field" data-f="Tanggungan"><label>Tunjangan anak</label><select class="select" name="Tanggungan" data-change="memTgl">${[['', 'Otomatis (maks. 2 anak)'], ['Ditanggung', 'Ditanggung'], ['Tidak Ditanggung', 'Tidak Ditanggung']].map((x) => `<option value="${x[0]}" ${x[0] === (m.Tanggungan || '') ? 'selected' : ''}>${x[1]}</option>`).join('')}</select><div class="fhint">${ex ? 'Saat ini: ' + esc(ex.StatusTunjangan || 'Aktif') + ' · ' : ''}Pilih "Ditanggung" untuk memindahkan tunjangan ke anak ini.</div></div>` : ''}
     </div>
     ${pas ? `<div class="asn-box"><div><b>Apakah pasangan berstatus ASN (PNS/PPPK)?</b><div class="muted" style="font-size:12px">Jika Ya, tunjangan hanya dapat diterima salah satu pihak — NIP pasangan wajib diisi.</div></div>
       <div class="row wrap gap-16"><div class="radio-row" role="radiogroup"><label class="check"><input type="radio" name="StatusASN${key}" value="Ya" data-change="memAsn" ${m.StatusASN === 'Ya' ? 'checked' : ''}>Ya (ASN)</label><label class="check"><input type="radio" name="StatusASN${key}" value="Tidak" data-change="memAsn" ${m.StatusASN !== 'Ya' ? 'checked' : ''}>Bukan ASN</label></div>
       <div class="field" data-f="NIPPasangan" ${m.StatusASN === 'Ya' ? '' : 'hidden'} style="min-width:220px"><label>NIP Pasangan <span class="req">*</span></label><input class="input mono" name="NIPPasangan" value="${esc(m.NIPPasangan || '')}" inputmode="numeric" maxlength="21" placeholder="18 digit"><div class="ferr" hidden></div></div></div></div>` : ''}
+    ${lewat25 ? `<div class="banner bad">${ic('block')}<div><b>Anak berusia ${umur} tahun</b><p>Batas usia tunjangan anak adalah <strong>25 tahun</strong> — anak ini tidak dapat didaftarkan sebagai tanggungan dan dikeluarkan otomatis pada mutasi tanggal 15.</p></div></div>` : ''}
+    ${tdkTanggung && umur !== null && umur >= 21 ? `<div class="banner info">${ic('info')}<div><p style="margin:0">Anak ini <b>tidak ditanggung</b>, jadi Surat Keterangan Aktif Kuliah tidak wajib.</p></div></div>` : ''}
     ${perluKuliah ? `<div class="banner warn">${ic('warning')}<div><b>Anak telah berusia ${umur} tahun (lahir ${fmtTgl(m.TanggalLahir)})</b><p>Tunjangan anak usia ≥ 21 tahun hanya dibayarkan bila masih mahasiswa aktif. <strong>Surat Keterangan Aktif Kuliah berlaku 1 semester</strong> dan wajib diperbarui setiap semester.</p>${kuliahStatus}</div></div>` : kuliahSegera ? `<div class="banner info">${ic('school')}<div><b>Genap 21 tahun dalam ${h21} hari</b><p>Bila masih kuliah, lampirkan Surat Keterangan Aktif Kuliah sekarang agar tunjangan tidak dinonaktifkan saat anak berusia 21 tahun.</p></div></div>` : ''}
     ${m.JenisAnggota && (!o.sharedDocs || tampilKuliah) ? `<div>${o.sharedDocs ? '' : '<div class="flabel mb-8">Lampiran dokumen sah (PDF, maks. 1 MB per berkas)</div>'}<div class="fgrid ${!o.sharedDocs && tampilKuliah ? 'c3' : ''}">
       ${o.sharedDocs ? '' : dropzone(key + '.DokKP4', { label: 'Formulir KP4', req: !(ex && ex.DokKP4) && !o.docOptional, existing: ex ? ex.DokKP4 : '', hint: 'Ditandatangani pimpinan' })}
@@ -1419,6 +1434,7 @@ function readMember(card) {
   const asn = card.querySelector('input[type=radio][value="Ya"]');
   const m = { ID: card.dataset.id || '', JenisAnggota: g('JenisAnggota'), Nama: g('Nama'), TanggalLahir: g('TanggalLahir'), Pekerjaan: g('Pekerjaan'), Hubungan: g('Hubungan'), AnakKe: digits(g('AnakKe')), StatusASN: asn ? (asn.checked ? 'Ya' : 'Tidak') : '', NIPPasangan: digits(g('NIPPasangan')) };
   const st = card.querySelector('[name="StatusTunjangan"]'); if (st && st.value) m.StatusTunjangan = st.value;
+  const tg = card.querySelector('[name="Tanggungan"]'); if (tg && tg.value) m.Tanggungan = tg.value;
   const ks = card.querySelector('[name="KuliahSemester"]'); if (ks && ks.value) m.KuliahSemester = ks.value;
   const ns = card.querySelector('[name="NomorSuratKuliah"]'); if (ns) m.NomorSuratKuliah = String(ns.value || '').trim();
   return m;
@@ -1430,11 +1446,12 @@ function validateMember(card, m, pfx, docOptional, exist, sharedDocs) {
   if (!m.TanggalLahir) errs.TanggalLahir = 'Tanggal lahir wajib diisi.'; else if (m.TanggalLahir > todayYmd()) errs.TanggalLahir = 'Tidak boleh di masa depan.';
   if (m.JenisAnggota === 'Pasangan' && m.StatusASN === 'Ya' && !/^\d{18}$/.test(m.NIPPasangan)) errs.NIPPasangan = 'NIP pasangan wajib 18 digit angka.';
   if (m.JenisAnggota === 'Anak' && FILES.get(key + '.DokKuliah') && !m.NomorSuratKuliah) errs.NomorSuratKuliah = 'Nomor Surat Keterangan Aktif Kuliah wajib diisi.';
+  if (m.JenisAnggota === 'Anak' && m.TanggalLahir && usia(m.TanggalLahir) >= 25) errs.TanggalLahir = 'Berusia 25 tahun ke atas — bukan tanggungan tunjangan anak.';
   if (!docOptional && m.JenisAnggota) {
     if (!sharedDocs && !FILES.get(key + '.DokKP4') && !(exist && exist.DokKP4)) errs[key + '.DokKP4'] = 'Formulir KP4 (PDF) wajib.';
     if (!sharedDocs && !FILES.get(key + '.DokKK') && !(exist && exist.DokKK)) errs[key + '.DokKK'] = 'Kartu Keluarga (PDF) wajib.';
     const u = usia(m.TanggalLahir);
-    if (m.JenisAnggota === 'Anak' && u !== null && u >= 21 && !FILES.get(key + '.DokKuliah') && !(exist && kuliahInfo(exist).berlaku && exist.StatusTunjangan === 'Aktif')) errs[key + '.DokKuliah'] = exist && kuliahInfo(exist).ada ? 'Surat Aktif Kuliah tersimpan sudah kedaluwarsa — unggah surat semester terbaru.' : 'Surat Keterangan Aktif Kuliah wajib (usia ≥ 21 tahun).';
+    if (m.JenisAnggota === 'Anak' && m.Tanggungan !== 'Tidak Ditanggung' && u !== null && u >= 21 && !FILES.get(key + '.DokKuliah') && !(exist && kuliahInfo(exist).berlaku && exist.StatusTunjangan === 'Aktif')) errs[key + '.DokKuliah'] = exist && kuliahInfo(exist).ada ? 'Surat Aktif Kuliah tersimpan sudah kedaluwarsa — unggah surat semester terbaru.' : 'Surat Keterangan Aktif Kuliah wajib (usia ≥ 21 tahun).';
   }
   return errs;
 }
@@ -1497,6 +1514,7 @@ const Detail = {
   },
   riwItem(kat, r, now, sa) {
     const f = { PANGKAT: [['Golongan', (r.Golongan || '') + (r.Pangkat ? ' — ' + r.Pangkat : '')], ['Masa Kerja', r.MasaKerja], ['Ditetapkan', fmtTgl(r.TglDitetapkan)], ['Berlaku (TMT)', fmtTgl(r.TglBerlaku)], ['Gaji Pokok', fmtRp(r.GajiPokok)]], JABATAN: [['Jabatan', r.Jabatan], ['Ditetapkan', fmtTgl(r.TglDitetapkan)], ['Berlaku', fmtTgl(r.TglBerlaku)]], KGB: [['Masa Kerja', r.MasaKerja], ['Gaji Pokok', fmtRp(r.GajiPokok)], ['Penetapan', fmtTgl(r.TglDitetapkan)], ['Berlaku', fmtTgl(r.TglBerlaku)]], UNIT: [['Unit Kerja', r.UnitKerja], ['Penetapan', fmtTgl(r.TglDitetapkan)], ['Berlaku', fmtTgl(r.TglBerlaku)]], CUTI: [['Jenis', r.JenisCuti], ['Mulai', fmtTgl(r.TglMulai)], ['Berakhir', fmtTgl(r.TglSelesai)], ['Keterangan', r.Keterangan]] }[kat];
+    if (kat !== 'CUTI' && r.BerlakuGaji) f.push(['Berlaku untuk gaji', namaBulan(r.BerlakuGaji)]);
     return `<div class="tl-item ${now ? 'now' : ''}"><div class="tl-card"><div class="row between wrap mb-8">${now ? `<span class="badge b-pri">${ic('verified')}Berlaku saat ini</span>` : `<span class="faint" style="font-size:12px">${esc(r.Sumber || '')}${r.DibuatPada ? ' · ' + fmtTgl(r.DibuatPada, true) : ''}</span>`}
       <div class="row">${r.DokumenID ? `<button class="btn btn-xs btn-outline" data-act="doc" data-id="${esc(r.DokumenID)}" data-t="${esc((JENIS_LABEL[kat] || '') + ' — ' + (r.NomorSK || r.JenisCuti || ''))}">${ic('visibility', 's16')}Lihat Dokumen</button>` : `<span class="faint" style="font-size:11.5px">${ic('description', 's14')} Tanpa dokumen</span>`}
       ${sa ? `<button class="btn btn-xs btn-ghost" data-act="edRiw" data-k="${kat}" data-id="${esc(r.ID)}" aria-label="Edit">${ic('edit', 's16')}</button><button class="btn btn-xs btn-ghost" data-act="hapusRiw" data-k="${kat}" data-id="${esc(r.ID)}" aria-label="Hapus" style="color:var(--danger)">${ic('delete', 's16')}</button>` : ''}</div></div>
@@ -1512,6 +1530,7 @@ const Detail = {
     return `<div class="g-6"><div class="member ${anak ? 'anak' : ''} ${warn ? 'warn' : ''}" style="height:100%">
       <div class="member-h"><div class="row">${avatar(k.Nama)}<div><b>${esc(k.Nama)}</b><div class="muted" style="font-size:12px">${anak ? `Anak ${k.AnakKe ? 'ke-' + esc(k.AnakKe) : ''} · ${esc(k.Hubungan || 'Kandung')}` : 'Pasangan (Istri/Suami)'}</div></div></div>${bStatus(k.StatusTunjangan || 'Aktif')}</div>
       <dl class="kv"><div><dt>Tanggal Lahir</dt><dd>${fmtTgl(k.TanggalLahir)}</dd></div><div><dt>Usia</dt><dd>${u === null ? '—' : u + ' tahun'}</dd></div><div><dt>Pekerjaan</dt><dd>${esc(k.Pekerjaan || '—')}</dd></div>${anak ? '' : `<div><dt>Pasangan ASN</dt><dd>${esc(k.StatusASN || 'Tidak')}${k.NIPPasangan ? `<div class="mono muted">${fmtNip(k.NIPPasangan)}</div>` : ''}</dd></div>`}</dl>
+      ${k.BerlakuGaji ? `<div class="muted" style="font-size:12px">${ic('payments', 's16')} Perubahan tanggungan terakhir berlaku untuk gaji <b>${esc(namaBulan(k.BerlakuGaji))}</b></div>` : ''}
       ${anak && ki.sampai ? `<div class="muted" style="font-size:12px">${ic('school', 's16')} Surat Aktif Kuliah semester ${esc(semesterDari(ki.sampai).label)} — berlaku s.d. <b>${fmtTgl(ki.sampai)}</b></div>` : ''}
       ${anak && k.NomorSuratKuliah ? `<div class="sk-box"><div><div class="caps" style="font-size:10px">Nomor Surat Keterangan Aktif Kuliah</div><span class="mono">${esc(k.NomorSuratKuliah)}</span></div>${ic('school', 'muted')}</div>` : ''}
       ${kuliahBanner}
@@ -1559,7 +1578,8 @@ ACT.edRiw = (el) => {
   const nip = curNip(el), kat = el.dataset.k, id = el.dataset.id, d = S.detail[nip];
   const tabKey = Object.keys(TAB_KAT).find((t) => TAB_KAT[t] === kat), row = id ? (d[tabKey] || []).find((x) => x.ID === id) : {};
   const dk = 'ed:' + kat; clearFiles(dk);
-  const m = Modal.open({ title: `${ic(id ? 'edit' : 'add')} ${id ? 'Edit' : 'Tambah'} ${JENIS_LABEL[kat]}`, size: 'lg', body: `<form id="f-ed">${formHtml(FS[kat], row || {}, 'er-')}<div class="fgrid mt-16">${dropzone(dk, { label: kat === 'CUTI' ? 'Berkas Surat Cuti (PDF)' : 'Dokumen SK (PDF)', req: kat === 'CUTI' && !id, existing: row && row.DokumenID, span: 1, hint: 'Opsional untuk Superadmin — maks. 1 MB' })}</div></form>${jabatanDatalist()}`, foot: `<button class="btn btn-outline" data-x2>Batal</button><button class="btn btn-primary" data-ok>${ic('save', 's18')}Simpan</button>` });
+  const gaji = kat !== 'CUTI';
+  const m = Modal.open({ title: `${ic(id ? 'edit' : 'add')} ${id ? 'Edit' : 'Tambah'} ${JENIS_LABEL[kat]}`, size: 'lg', body: `<form id="f-ed">${formHtml(FS[kat], row || {}, 'er-')}<div class="fgrid mt-16">${dropzone(dk, { label: kat === 'CUTI' ? 'Berkas Surat Cuti (PDF)' : 'Dokumen SK (PDF)', req: kat === 'CUTI' && !id, existing: row && row.DokumenID, span: 1, hint: 'Opsional untuk Superadmin — maks. 1 MB' })}${gaji ? fieldGaji('er-gaji', row && row.BerlakuGaji) : ''}</div></form>${jabatanDatalist()}`, foot: `<button class="btn btn-outline" data-x2>Batal</button><button class="btn btn-primary" data-ok>${ic('save', 's18')}Simpan</button>` });
   m.el.querySelector('[data-x2]').onclick = m.close;
   m.el.querySelector('[data-ok]').onclick = async () => {
     const { vals, errs } = readForm(m.el, FS[kat]);
@@ -1567,8 +1587,10 @@ ACT.edRiw = (el) => {
     if (showErrs(m.el, errs)) return;
     const docs = FILES.get(dk) ? { DokumenID: await readPdf(FILES.get(dk)) } : {};
     if (id) vals.ID = id;
+    const sg = m.el.querySelector('#er-gaji'), berlakuGaji = sg ? sg.value : '';
     m.close(); clearFiles(dk);
-    simpanEdit(nip, { op: 'riwayat', kategori: kat, data: vals, docs }, (dd) => {
+    simpanEdit(nip, Object.assign({ op: 'riwayat', kategori: kat, data: vals, docs }, berlakuGaji ? { berlakuGaji } : {}), (dd) => {
+      if (berlakuGaji) vals.BerlakuGaji = berlakuGaji;
       const arr = dd[tabKey] = dd[tabKey] || [];
       if (id) Object.assign(arr.find((x) => x.ID === id) || {}, vals); else arr.unshift(Object.assign({ ID: 'tmp-' + uid(), Sumber: 'Menyimpan…' }, vals));
       if (kat === 'PANGKAT') dd.pegawai.Golongan = vals.Golongan; if (kat === 'JABATAN') dd.pegawai.Jabatan = vals.Jabatan; if (kat === 'UNIT') dd.pegawai.UnitKerja = vals.UnitKerja;
@@ -1585,7 +1607,7 @@ ACT.hapusRiw = async (el) => {
 ACT.edKel = (el) => {
   const nip = curNip(el), id = el.dataset.id, d = S.detail[nip], k = id ? d.keluarga.find((x) => x.ID === id) : { JenisAnggota: '' };
   clearFiles('edk:');
-  const m = Modal.open({ title: `${ic(id ? 'edit' : 'person_add')} ${id ? 'Edit' : 'Tambah'} Anggota Keluarga`, size: 'lg', body: `<div data-roster></div><p class="faint mt-12" style="font-size:12px">Dokumen opsional untuk edit langsung Superadmin. Status tunjangan anak ≥ 21 tahun mengikuti ada/tidaknya Surat Aktif Kuliah, kecuali diubah manual.</p>`, foot: `<button class="btn btn-outline" data-x2>Batal</button><button class="btn btn-primary" data-ok>${ic('save', 's18')}Simpan</button>` });
+  const m = Modal.open({ title: `${ic(id ? 'edit' : 'person_add')} ${id ? 'Edit' : 'Tambah'} Anggota Keluarga`, size: 'lg', body: `<div data-roster></div><div class="fgrid mt-16">${fieldGaji('edk-gaji', '', 'Dipakai bila status tanggungan berubah (input Taspen). Anak baru diperiksa usia & Surat Aktif Kuliah-nya untuk bulan ini.')}</div><p class="faint mt-12" style="font-size:12px">Dokumen opsional untuk edit langsung Superadmin. Anak yang sudah Aktif tidak dinonaktifkan oleh edit ini — penonaktifan 21/25 tahun & surat kuliah berakhir diproses mutasi tanggal 15, kecuali status diubah manual.</p>`, foot: `<button class="btn btn-outline" data-x2>Batal</button><button class="btn btn-primary" data-ok>${ic('save', 's18')}Simpan</button>` });
   const box = m.el.querySelector('[data-roster]'); box._ctx = { pfx: 'edk', removable: false, docOptional: true, sa: true, existingList: d.keluarga };
   box.innerHTML = memberCard(0, k, Object.assign({}, box._ctx, { existing: id ? k : null }));
   m.el.querySelector('[data-x2]').onclick = m.close;
@@ -1593,14 +1615,16 @@ ACT.edKel = (el) => {
     const card = box.querySelector('[data-member]'), mm = readMember(card), errs = validateMember(card, mm, 'edk', true);
     if (showErrs(card, errs)) return;
     const docs = {}; for (const x of ['DokKP4', 'DokKK', 'DokKuliah']) { const f = FILES.get('edk:a0.' + x); if (f) docs[x] = await readPdf(f); }
+    const berlakuGaji = (m.el.querySelector('#edk-gaji') || {}).value || '';
     m.close(); clearFiles('edk:');
-    simpanEdit(nip, { op: 'keluarga', data: mm, docs }, (dd) => { if (id) Object.assign(dd.keluarga.find((x) => x.ID === id), mm); else dd.keluarga.push(Object.assign({ ID: 'tmp-' + uid(), StatusTunjangan: 'Aktif', Usia: usia(mm.TanggalLahir) }, mm)); }).catch(() => { });
+    simpanEdit(nip, Object.assign({ op: 'keluarga', data: mm, docs }, berlakuGaji ? { berlakuGaji } : {}), (dd) => { if (id) Object.assign(dd.keluarga.find((x) => x.ID === id), mm); else dd.keluarga.push(Object.assign({ ID: 'tmp-' + uid(), StatusTunjangan: 'Aktif', Usia: usia(mm.TanggalLahir) }, mm)); }).catch(() => { });
   };
 };
 ACT.hapusKel = async (el) => {
   const nip = curNip(el), id = el.dataset.id, k = S.detail[nip].keluarga.find((x) => x.ID === id);
-  const ok = await Modal.confirm({ title: 'Hapus anggota keluarga?', danger: true, msg: `<b>${esc(k ? k.Nama : '')}</b> akan dihapus dari data tunjangan keluarga.`, ok: 'Hapus' });
-  if (ok) simpanEdit(nip, { op: 'hapusKeluarga', id }, (d) => { d.keluarga = d.keluarga.filter((x) => x.ID !== id); }, 'Menghapus…').catch(() => { });
+  const aktif = k && (k.StatusTunjangan || 'Aktif') === 'Aktif'; let berlakuGaji = '';
+  const ok = await Modal.confirm({ title: 'Hapus anggota keluarga?', danger: true, msg: `<b>${esc(k ? k.Nama : '')}</b> akan dihapus dari data tunjangan keluarga.${aktif ? `<div class="mt-12">${fieldGaji('hk-gaji', '', 'Bulan gaji tempat tunjangan anggota ini berhenti (input Taspen).')}</div>` : ''}`, ok: 'Hapus', baca: (el) => { const s = el.querySelector('#hk-gaji'); berlakuGaji = s ? s.value : ''; } });
+  if (ok) simpanEdit(nip, Object.assign({ op: 'hapusKeluarga', id }, berlakuGaji ? { berlakuGaji } : {}), (d) => { d.keluarga = d.keluarga.filter((x) => x.ID !== id); }, 'Menghapus…').catch(() => { });
 };
 CHG.togTanggungan = (el) => { const nip = curNip(el); simpanEdit(nip, { op: 'tanggungan', nilai: el.checked }, (d) => { d.pegawai.TidakAdaTanggungan = el.checked ? 'YA' : 'TIDAK'; }).catch(() => { }); };
 
@@ -1668,7 +1692,7 @@ const Cmp = {
       <dl class="kv c3 mt-16"><div><dt>Diajukan</dt><dd>${fmtWaktu(pg.TglPengajuan)}</dd></div><div><dt>Diajukan oleh</dt><dd>${oleh}</dd></div><div><dt>${pg.Status === 'Pending' ? 'Lama menunggu' : 'Diputuskan'}</dt><dd>${pg.Status === 'Pending' ? (hariSejak(pg.TglPengajuan) ? hariSejak(pg.TglPengajuan) + ' hari' : 'Hari ini') : fmtWaktu(pg.TglKeputusan) + (pg.DiputuskanOleh ? `<div class="muted" style="font-size:12px;font-weight:500">oleh ${esc(pg.DiputuskanOleh)}</div>` : '')}</dd></div></dl>
       ${pg.Status === 'Pending' && pg.Catatan ? `<div class="banner info mt-12">${ic('history')}<div><b>Catatan</b><p>${esc(pg.Catatan)}</p></div></div>` : ''}
       ${pg.Status === 'Ditolak' ? `<div class="banner bad mt-12">${ic('cancel')}<div><b>Alasan penolakan</b><p>${esc(pg.AlasanTolak || '-')}</p></div></div>` : ''}
-      ${pg.Status === 'Disetujui' ? `<div class="banner ok mt-12">${ic('check_circle')}<div><b>Disetujui & sudah diterapkan ke data master</b>${pg.Catatan ? `<p>Catatan: ${esc(pg.Catatan)}</p>` : ''}</div></div>` : ''}`;
+      ${pg.Status === 'Disetujui' ? `<div class="banner ok mt-12">${ic('check_circle')}<div><b>Disetujui & sudah diterapkan ke data master</b>${pg.BerlakuGaji ? `<p>Berlaku untuk gaji <b style="display:inline">${esc(namaBulan(pg.BerlakuGaji))}</b>.</p>` : ''}${pg.Catatan ? `<p>Catatan: ${esc(pg.Catatan)}</p>` : ''}</div></div>` : ''}`;
   },
   col(title, badge, fields, obj, other, isNew) {
     return `<div class="cmp-col ${isNew ? 'new' : ''}"><div class="row between"><b>${title}</b>${badge}</div>${fields.map((f) => { const chg = isNew && other && String(other[f[0]] === undefined ? '' : other[f[0]]) !== String(obj[f[0]] === undefined ? '' : obj[f[0]]); return `<div class="cmp-f ${chg ? 'chg' : ''}"><div class="k">${f[1]}</div><div class="v">${fmtVal(f[0], obj[f[0]])}</div></div>`; }).join('')}</div>`;
@@ -1813,7 +1837,7 @@ PAGES.ajukan = {
     let cur = '';
     if (!j) cur = `<div class="card"><div class="card-h"><div class="card-t">Ringkasan Pegawai</div></div><div class="row mb-12">${avatar(p.Nama, 'lg')}<div style="min-width:0"><b class="truncate" style="display:block">${esc(p.Nama)}</b><small class="muted mono">${fmtNip(p.NIP)}</small></div></div><dl class="kv"><div><dt>Unit Kerja</dt><dd>${esc(p.UnitKerja || '—')}</dd></div><div><dt>Golongan</dt><dd>${esc(p.Golongan || '—')}</dd></div><div class="full"><dt>Jabatan</dt><dd>${esc(p.Jabatan || '—')}</dd></div></dl>${(d.kelengkapan.kosong || []).length ? `<div class="banner warn mt-12">${ic('warning')}<div><b>Belum lengkap</b><p>${esc(d.kelengkapan.kosong.join(', '))}</p></div></div>` : ''}</div>`;
     else if (j === 'DATA_DIRI') cur = `<div class="card"><div class="card-h"><div class="card-t">Data Saat Ini</div></div><dl class="kv">${FS.DATA_DIRI.map((f) => `<div class="${f.k === 'Alamat' || f.k === 'Nama' ? 'full' : ''}"><dt>${f.l}</dt><dd>${p[f.k] ? esc(p[f.k]) : '<span class="faint">— belum diisi —</span>'}</dd></div>`).join('')}</dl></div>`;
-    else if (j === 'KELUARGA') cur = `<div class="card"><div class="card-h"><div class="card-t">Tanggungan Terdaftar</div><span class="chip">${d.keluarga.length}</span></div>${d.keluarga.length ? `<div class="stack-8">${d.keluarga.map((k) => `<div class="mini">${avatar(k.Nama)}<div class="grow" style="min-width:0"><b class="truncate">${esc(k.Nama)}</b><small>${k.JenisAnggota} · ${k.Usia === null ? '-' : k.Usia + ' th'}</small></div>${bStatus(k.StatusTunjangan || 'Aktif')}</div>`).join('')}</div>` : `<p class="muted" style="font-size:13px">${String(p.TidakAdaTanggungan).toUpperCase() === 'YA' ? 'Tercatat: tidak ada tanggungan keluarga.' : 'Belum ada data tanggungan.'}</p>`}</div>`;
+    else if (j === 'KELUARGA') cur = `<div class="card"><div class="card-h"><div class="card-t">Tanggungan Terdaftar</div><span class="chip">${d.keluarga.length}</span></div>${d.keluarga.length ? `<div class="stack-8">${d.keluarga.map((k) => `<div class="mini">${avatar(k.Nama)}<div class="grow" style="min-width:0"><b class="truncate">${esc(k.Nama)}</b><small>${k.JenisAnggota} · ${k.Usia === null ? '-' : k.Usia + ' th'}</small></div>${bStatus(k.StatusTunjangan || 'Aktif')}</div>`).join('')}</div>` : `<p class="muted" style="font-size:13px">${String(p.TidakAdaTanggungan).toUpperCase() === 'YA' ? 'Tercatat: tidak ada tanggungan keluarga.' : 'Belum ada data tanggungan.'}</p>`}<p class="faint mt-8" style="font-size:11.5px;margin-bottom:0">${ic('info', 's14')} Tunjangan dibayarkan paling banyak untuk 1 suami/istri + 2 anak (batas usia anak 25 tahun).</p></div>`;
     else {
       const list = d[KAT_TAB[j]] || [], r = list[0];
       cur = `<div class="card"><div class="card-h"><div class="card-t">${j === 'CUTI' ? 'Cuti Terakhir' : 'Data Saat Ini'}</div><span class="chip">${list.length} riwayat</span></div>${r ? (j === 'CUTI' ? `<div class="stack-8">${list.slice(0, 3).map((c) => `<div class="mini"><span class="ic">${ic('event_busy', 's18')}</span><div class="grow" style="min-width:0"><b class="truncate">${esc(c.JenisCuti)}</b><small>${fmtTgl(c.TglMulai, true)} – ${fmtTgl(c.TglSelesai, true)}</small></div></div>`).join('')}</div>` : `<dl class="kv">${(CMP_F[j] || []).map((f) => `<div class="${f[0] === 'NomorSK' || f[0] === 'Jabatan' || f[0] === 'UnitKerja' ? 'full' : ''}"><dt>${f[1]}</dt><dd>${fmtVal(f[0], r[f[0]])}</dd></div>`).join('')}</dl>${r.DokumenID ? `<button class="btn btn-sm btn-outline btn-block mt-12" data-act="doc" data-id="${esc(r.DokumenID)}" data-t="SK ${esc(r.NomorSK || '')}">${ic('visibility', 's18')}Lihat SK Terakhir</button>` : ''}`) : `<p class="muted" style="font-size:13px">Belum ada data ${JENIS_LABEL[j]}.</p>`}</div>`;
@@ -1905,6 +1929,7 @@ PAGES.ajukan = {
         if (box) { showErrs(box, eDok, true); if (!first && Object.keys(eDok).length) first = box.querySelector('.field.err'); }
         if (first) { first.scrollIntoView({ behavior: 'smooth', block: 'center' }); return toast('warn', 'Periksa kembali isian', 'Ada data anggota keluarga yang belum lengkap.'); }
         if (ang.filter((a) => a.JenisAnggota === 'Pasangan').length > 1) return toast('warn', 'Pasangan lebih dari satu', 'Hanya satu pasangan yang dapat didaftarkan untuk tunjangan.');
+        if (ang.filter((a) => a.Tanggungan === 'Ditanggung').length > 2) return toast('warn', 'Maksimal 2 anak ditanggung', 'Tunjangan anak paling banyak untuk 2 anak. Pilih "Tidak Ditanggung" atau "Otomatis" untuk anak lainnya.', { ms: 7000 });
         data = { tidakAda: false, anggota: ang };
       }
     } else {
@@ -2219,29 +2244,30 @@ PAGES.persetujuan = {
   },
   async putuskan(aksi) {
     const a = S.antrean, pg = a.pending.find((x) => x.ID === this.sel); if (!pg) return;
-    let alasan = '', catatan = '';
+    let alasan = '', catatan = '', berlakuGaji = '';
+    const pakaiGaji = pg.Jenis !== 'DATA_DIRI';
     if (aksi === 'TOLAK') {
       alasan = await Modal.confirm({ title: 'Tolak pengajuan?', danger: true, icon: 'cancel', msg: `Pengajuan <b>${JENIS_LABEL[pg.Jenis]}</b> atas nama <b>${esc(pg.Nama)}</b> akan ditolak. Pegawai menerima notifikasi beserta alasan.`, input: { label: 'Alasan penolakan', required: true, area: true, placeholder: 'mis. Nomor SK tidak sesuai dengan dokumen yang dilampirkan' }, ok: 'Tolak Pengajuan' });
       if (!alasan) return;
     } else {
-      const r = await Modal.confirm({ title: 'Setujui pengajuan?', icon: 'verified', msg: `Data master <b>${esc(pg.Nama)}</b> akan diperbarui sesuai pengajuan <b>${JENIS_LABEL[pg.Jenis]}</b>. Tindakan ini tercatat di audit log.`, input: { label: 'Catatan untuk pegawai (opsional)', area: true, placeholder: 'Opsional' }, ok: 'Setujui' });
+      const r = await Modal.confirm({ title: 'Setujui pengajuan?', icon: 'verified', msg: `Data master <b>${esc(pg.Nama)}</b> akan diperbarui sesuai pengajuan <b>${JENIS_LABEL[pg.Jenis]}</b>. Tindakan ini tercatat di audit log.${pakaiGaji ? `<div class="mt-12">${fieldGaji('ps-gaji', '', pg.Jenis === 'KELUARGA' ? 'Bulan gaji yang memuat perubahan ini (input Taspen) — juga dipakai memeriksa usia anak & masa berlaku Surat Aktif Kuliah untuk anak yang baru ditanggung.' : '')}</div>` : ''}`, input: { label: 'Catatan untuk pegawai (opsional)', area: true, placeholder: 'Opsional' }, ok: 'Setujui', baca: (el) => { const s = el.querySelector('#ps-gaji'); berlakuGaji = s ? s.value : ''; } });
       if (r === false) return; catatan = r === true ? '' : r;
     }
     const st = aksi === 'SETUJU' ? 'Disetujui' : 'Ditolak';
     const list = this.list(), pos = list.indexOf(pg), next = list[pos + 1] || list[pos - 1] || null;
     const idx = a.pending.indexOf(pg); a.pending.splice(idx, 1);
-    const light = Object.assign({}, pg, { Status: st, AlasanTolak: alasan, Catatan: catatan, TglKeputusan: nowIsoLocal(), DiputuskanOleh: S.user.username });
+    const light = Object.assign({}, pg, { Status: st, AlasanTolak: alasan, Catatan: catatan, TglKeputusan: nowIsoLocal(), DiputuskanOleh: S.user.username, BerlakuGaji: berlakuGaji });
     a.selesai.unshift(light); a.jumlah[st]++;
     const row = S.pengajuan.rows.find((x) => x.ID === pg.ID), rowBak = row ? Object.assign({}, row) : null;
-    if (row) Object.assign(row, { Status: st, AlasanTolak: alasan, Catatan: catatan, TglKeputusan: light.TglKeputusan, DiputuskanOleh: light.DiputuskanOleh });
+    if (row) Object.assign(row, { Status: st, AlasanTolak: alasan, Catatan: catatan, TglKeputusan: light.TglKeputusan, DiputuskanOleh: light.DiputuskanOleh, BerlakuGaji: berlakuGaji });
     PJ[pg.ID] = light;
     setBadge('persetujuan', a.pending.length);
     const card = $(`[data-q="${CSS.escape(pg.ID)}"]`); if (card) card.classList.add('leaving');
     this.sel = next ? next.ID : null;
     setTimeout(() => { if (S.route === 'persetujuan') this.render(true); }, 170);
     PAGES.riwayat.done = false;
-    toast(aksi === 'SETUJU' ? 'ok' : 'warn', aksi === 'SETUJU' ? 'Pengajuan disetujui' : 'Pengajuan ditolak', `${pg.Nama} — ${JENIS_LABEL[pg.Jenis]}`);
-    Sync.run('Menyimpan keputusan…', API.call('persetujuan.putuskan', { id: pg.ID, aksi, alasan, catatan })).then((r) => {
+    toast(aksi === 'SETUJU' ? 'ok' : 'warn', aksi === 'SETUJU' ? 'Pengajuan disetujui' : 'Pengajuan ditolak', `${pg.Nama} — ${JENIS_LABEL[pg.Jenis]}${berlakuGaji ? ' · berlaku gaji ' + namaBulan(berlakuGaji) : ''}`);
+    Sync.run('Menyimpan keputusan…', API.call('persetujuan.putuskan', Object.assign({ id: pg.ID, aksi, alasan, catatan }, berlakuGaji ? { berlakuGaji } : {}))).then((r) => {
       delete S.detail[pg.NIP]; invalidateDash(); scheduleRefresh();
       infoEmailKeputusan(r && r.email, pg, r && r.wa);
     }).catch((e) => {
@@ -2258,8 +2284,8 @@ PAGES.persetujuan = {
     const rows = a.selesai.filter((x) => (!f.status || x.Status === f.status) && (!q || String(x.Nama).toLowerCase().indexOf(q) >= 0 || String(x.NIP).indexOf(digits(q) || '#') >= 0));
     const size = 20, total = rows.length, page = Math.min(this.spage, Math.max(1, Math.ceil(total / size))), view = rows.slice((page - 1) * size, page * size);
     box.innerHTML = `<div class="row wrap between mb-12" style="gap:10px"><div class="tabs">${[['', 'Semua'], ['Disetujui', 'Disetujui'], ['Ditolak', 'Ditolak']].map((t) => `<button class="tab ${f.status === t[0] ? 'on' : ''}" data-act="psSf" data-v="${t[0]}">${t[1]}${t[0] ? `<span class="cnt">${a.jumlah[t[0]]}</span>` : ''}</button>`).join('')}</div><div class="input-ic" style="min-width:240px">${ic('search')}<input class="input" placeholder="Cari nama / NIP" value="${esc(f.q)}" data-input="psSq"></div></div>
-      ${view.length ? `<div class="tbl-wrap responsive"><table class="tbl"><thead><tr><th>Pegawai</th><th>Jenis</th><th>Diputuskan</th><th>Status</th><th class="c-act">Aksi</th></tr></thead><tbody>${view.map((x) => `<tr><td><div class="person">${avatar(x.Nama)}<div><b>${esc(x.Nama)}</b><small>${esc(x.UnitKerja)}</small></div></div></td><td><b style="font-weight:600">${esc(JENIS_LABEL[x.Jenis])}</b><div class="muted" style="font-size:12px;max-width:320px">${esc(x.Ringkasan)}</div></td><td class="nowrap">${fmtTgl(x.TglKeputusan, true)}<div class="faint" style="font-size:11px">oleh ${esc(x.DiputuskanOleh || '-')}</div></td><td>${bStatus(x.Status)}</td><td class="c-act"><button class="btn btn-xs btn-outline" data-act="lihatPengajuan" data-id="${esc(x.ID)}">Detail</button></td></tr>`).join('')}</tbody></table></div>
-      <div class="cards-list">${view.map((x) => `<div class="li-card"><div class="row between">${avatar(x.Nama)}<div class="grow" style="min-width:0"><b class="truncate" style="display:block">${esc(x.Nama)}</b><small class="muted">${esc(JENIS_LABEL[x.Jenis])} · ${fmtTgl(x.TglKeputusan, true)}</small></div>${bStatus(x.Status)}</div><button class="btn btn-sm btn-outline" data-act="lihatPengajuan" data-id="${esc(x.ID)}">Detail</button></div>`).join('')}</div>${pager(total, page, size, 'psSp')}` : emptyBox('Belum ada keputusan', 'Pengajuan yang sudah disetujui/ditolak tampil di sini.', 'inbox')}`;
+      ${view.length ? `<div class="tbl-wrap responsive"><table class="tbl"><thead><tr><th>Pegawai</th><th>Jenis</th><th>Diputuskan</th><th>Status</th><th class="c-act">Aksi</th></tr></thead><tbody>${view.map((x) => `<tr><td><div class="person">${avatar(x.Nama)}<div><b>${esc(x.Nama)}</b><small>${esc(x.UnitKerja)}</small></div></div></td><td><b style="font-weight:600">${esc(JENIS_LABEL[x.Jenis])}</b><div class="muted" style="font-size:12px;max-width:320px">${esc(x.Ringkasan)}</div></td><td class="nowrap">${fmtTgl(x.TglKeputusan, true)}<div class="faint" style="font-size:11px">oleh ${esc(x.DiputuskanOleh || '-')}</div>${x.BerlakuGaji ? `<div style="font-size:11px;font-weight:600;color:var(--primary-text)">${ic('payments', 's14')}Gaji ${esc(namaBulan(x.BerlakuGaji))}</div>` : ''}</td><td>${bStatus(x.Status)}</td><td class="c-act"><button class="btn btn-xs btn-outline" data-act="lihatPengajuan" data-id="${esc(x.ID)}">Detail</button></td></tr>`).join('')}</tbody></table></div>
+      <div class="cards-list">${view.map((x) => `<div class="li-card"><div class="row between">${avatar(x.Nama)}<div class="grow" style="min-width:0"><b class="truncate" style="display:block">${esc(x.Nama)}</b><small class="muted">${esc(JENIS_LABEL[x.Jenis])} · ${fmtTgl(x.TglKeputusan, true)}${x.BerlakuGaji ? ' · gaji ' + esc(namaBulan(x.BerlakuGaji)) : ''}</small></div>${bStatus(x.Status)}</div><button class="btn btn-sm btn-outline" data-act="lihatPengajuan" data-id="${esc(x.ID)}">Detail</button></div>`).join('')}</div>${pager(total, page, size, 'psSp')}` : emptyBox('Belum ada keputusan', 'Pengajuan yang sudah disetujui/ditolak tampil di sini.', 'inbox')}`;
   }
 };
 ACT.psSel = (el) => {
@@ -3010,7 +3036,7 @@ PAGES.pengaturan = {
   },
   ntPesan(i) {
     const e = this.nc.events[i]; if (!e) return;
-    const contoh = { nama: 'Bapak/Ibu Pegawai', aplikasi: S.cfg.appName || BRAND.nama, instansi: S.cfg.instansi || BOOT.instansi, link: S.cfg.pwaUrl || location.origin + location.pathname, jenis: 'Pangkat/Golongan', status: 'DISETUJUI', ringkasan: 'III/d → IV/a', pegawai: 'Nama Pegawai', nip: '198001012005011001', unit: 'Puskesmas Amurang', pengaju: 'Operator Unit', anak: 'Nama Anak', tgl21: '2027-01-15', berlaku: '2027-01-31', semester: 'Ganjil 2026/2027', alasan: '', catatan: '' };
+    const contoh = { nama: 'Bapak/Ibu Pegawai', aplikasi: S.cfg.appName || BRAND.nama, instansi: S.cfg.instansi || BOOT.instansi, link: S.cfg.pwaUrl || location.origin + location.pathname, jenis: 'Pangkat/Golongan', status: 'DISETUJUI', ringkasan: 'III/d → IV/a', berlakugaji: '\nBerlaku untuk gaji: Januari 2027', pegawai: 'Nama Pegawai', nip: '198001012005011001', unit: 'Puskesmas Amurang', pengaju: 'Operator Unit', anak: 'Nama Anak', tgl21: '2027-01-15', berlaku: '2027-01-31', semester: 'Ganjil 2026/2027', alasan: '', catatan: '' };
     const pratinjau = (t) => esc(String(t).replace(/\{(\w+)\}/g, (m, k) => (contoh[k] !== undefined ? contoh[k] : m))).replace(/\*([^*\n]+)\*/g, '<b>$1</b>').replace(/\n/g, '<br>');
     const m = Modal.open({ title: `${ic('chat')} Pesan WA — ${esc(e.label)}`, size: 'lg', foot: `<button class="btn btn-ghost" data-reset>Kembalikan bawaan</button><button class="btn btn-outline" data-x2>Batal</button><button class="btn btn-primary" data-ok>Terapkan</button>`, body: `
       <label class="flabel" for="nt-tpl">Template pesan</label><textarea class="textarea mono mt-4" id="nt-tpl" rows="8" maxlength="1000" style="font-size:13px">${esc(e.pesan)}</textarea>
@@ -4110,5 +4136,134 @@ function pengingatVerif() {
 }
 ACT.vfNanti = (el) => { Store.pref('pg:vfi:' + S.user.username, String(Date.now())); const b = el.closest('[data-vf-ingat]'); if (b) b.remove(); };
 ACT.vfBuka = () => { go('password'); setTimeout(() => { const c = $('[data-kontak-akun]'); if (c) c.scrollIntoView({ behavior: 'smooth', block: 'center' }); }, 120); };
+
+const MUT_ST = {
+  NONAKTIF_21: ['b-bad', 'block', 'Nonaktif · 21 th'], NONAKTIF_SUKET: ['b-bad', 'event_busy', 'Nonaktif · surat kuliah habis'],
+  KELUAR_25: ['b-bad', 'person_remove', 'Dikeluarkan · 25 th'], PINDAH: ['b-ok', 'swap_horiz', 'Mulai ditanggung (pindah)'],
+  KUOTA: ['b-warn', 'person_off', 'Tidak ditanggung · > 2 anak'], AKTIF: ['b-ok', 'check_circle', 'Ditanggung / aktif kembali'],
+  NONAKTIF: ['b-bad', 'block', 'Dinonaktifkan Superadmin'], DIHAPUS: ['b-mut', 'delete', 'Dihapus dari data']
+};
+const mutGrup = (j) => (j === 'KELUAR_25' || j === 'DIHAPUS' ? 'keluar' : j === 'PINDAH' || j === 'KUOTA' ? 'pindah' : j === 'AKTIF' ? 'aktif' : 'nonaktif');
+const MUT_KET = { NONAKTIF_21: 'genap 21 th tanpa surat kuliah', NONAKTIF_SUKET: 'surat kuliah berakhir', KELUAR_25: 'genap 25 th (dikeluarkan)', PINDAH: 'pengganti mulai ditanggung', KUOTA: 'melebihi batas 2 anak', AKTIF: 'ditanggung / aktif kembali', NONAKTIF: 'dinonaktifkan Superadmin', DIHAPUS: 'dihapus dari data keluarga' };
+PAGES.mutasi = {
+  d: null, tab: 'rencana', f: { q: '', unit: '', jenis: '' }, page: 1, size: 25,
+  show(p, sama) {
+    if (p && p.tab) this.tab = p.tab;
+    const kanan = `<button type="button" class="btn btn-outline" data-act="mtPdf">${ic('picture_as_pdf', 's18')}Unduh PDF</button>${isSA() ? `<button type="button" class="btn btn-primary" data-act="mtJalankan">${ic('published_with_changes', 's18')}Jalankan Mutasi Sekarang</button>` : ''}`;
+    $('#pg-mutasi').innerHTML = pageHead(['Administrasi', 'Mutasi Tunjangan Anak'], 'Mutasi Tunjangan Anak', 'Perubahan tanggungan anak yang berlaku untuk gaji bulan berikutnya: genap 21 tahun tanpa surat kuliah, surat kuliah berakhir, genap 25 tahun, dan pindah tanggungan (maks. 2 anak).', kanan)
+      + `<div data-mt-info></div><div data-mt-kpi class="mt-16"></div><div class="card mt-16"><div class="tabs" role="tablist" data-mt-tabs></div>
+        <div class="row wrap mt-12" style="gap:10px;align-items:flex-end">
+          <div class="field" style="flex:1 1 220px;min-width:0;margin:0"><label for="mt-q">Cari</label><div class="input-ic">${ic('search')}<input class="input" id="mt-q" placeholder="Nama/NIP pegawai atau nama anak" value="${esc(this.f.q)}" data-input="mtQ"></div></div>
+          <div class="field" style="flex:1 1 200px;min-width:0;max-width:300px;margin:0"><label for="mt-j">Perubahan</label><select class="select" id="mt-j" data-change="mtF" style="width:100%">${[['', 'Semua perubahan'], ['nonaktif', 'Dinonaktifkan'], ['keluar', 'Dikeluarkan (25 th) / dihapus'], ['pindah', 'Pindah tanggungan / > 2 anak'], ['aktif', 'Ditanggung / aktif kembali']].map((o) => `<option value="${o[0]}" ${o[0] === this.f.jenis ? 'selected' : ''}>${o[1]}</option>`).join('')}</select></div>
+          ${isSA() ? `<div class="field" style="flex:1 1 200px;min-width:0;max-width:300px;margin:0"><label for="mt-u">Unit Kerja</label><select class="select" id="mt-u" data-change="mtF" style="width:100%">${unitOptions(this.f.unit, 'Semua unit')}</select></div>` : ''}
+          <div class="field" data-mt-per-box style="flex:1 1 180px;min-width:0;max-width:240px;margin:0" hidden><label for="mt-per">Periode gaji</label><select class="select" id="mt-per" data-change="mtPer" style="width:100%"></select></div>
+          <button type="button" class="btn btn-outline" data-act="mtSegar">${ic('refresh', 's18')}Muat ulang</button></div>
+        <div class="mt-12" data-mt-list>${skelRows(6)}</div></div>`;
+    this.done = true;
+    if (!this.d || !sama) this.muat(); else this.render();
+  },
+  async muat(periode) {
+    try { this.d = await API.call('mutasi.data', periode ? { periode } : (this.d && this.tab === 'riwayat' ? { periode: this.d.periodeRiwayat } : {}), { retry: 1 }); }
+    catch (e) { const b = $('[data-mt-list]'); if (b) b.innerHTML = emptyBox('Data mutasi gagal dimuat', e.message, 'error'); return; }
+    if (S.route === 'mutasi') this.render();
+  },
+  daftar() { const d = this.d || {}; return this.tab === 'riwayat' ? d.riwayat || [] : this.tab === 'perkiraan' ? d.perkiraan || [] : d.rencana || []; },
+  saring() {
+    const f = this.f, q = String(f.q || '').toLowerCase().trim(), qd = digits(f.q);
+    return this.daftar().filter((x) => (!f.unit || x.UnitKerja === f.unit) && (!f.jenis || mutGrup(x.Jenis) === f.jenis)
+      && (!q || String(x.NamaPegawai).toLowerCase().indexOf(q) >= 0 || String(x.NamaAnak).toLowerCase().indexOf(q) >= 0 || (qd.length >= 3 && String(x.NIP).indexOf(qd) >= 0)));
+  },
+  render() {
+    const d = this.d; if (!d || !$('[data-mt-list]')) return;
+    const t = d.terakhir;
+    $('[data-mt-info]').innerHTML = `<div class="banner info">${ic('event_repeat')}<div><b>Mutasi berikutnya: ${fmtTgl(d.tglMutasi)} → gaji ${esc(d.gaji)}</b><p>Mutasi berjalan otomatis setiap <b>tanggal 15</b> (±06.00) untuk gaji bulan berikutnya: anak yang genap 21 tahun tanpa Surat Aktif Kuliah, surat kuliahnya berakhir, atau genap 25 tahun <b>sampai akhir bulan gaji</b> diproses lebih dulu, lalu anak cadangan tertua yang memenuhi syarat menggantikan (maks. 2 anak). Sesudah tanggal 15, tombol di atas memproses gaji periode berikutnya karena data gaji bulan depan sudah dikunci. Persetujuan pengajuan & edit Superadmin dicatat pada <b>bulan gaji yang dipilih</b> saat menyetujui/menyimpan.${d.otomatisSudah ? ' Mutasi otomatis periode ini <b>sudah berjalan</b>; perubahan sesudahnya dapat diproses dengan tombol <b>Jalankan Mutasi Sekarang</b>.' : ''}</p>${t ? `<p style="margin-top:4px">Terakhir: <b>${esc(t.sumber)}</b> ${fmtWaktu(t.waktu)} untuk gaji ${esc(namaBulan(t.periode))} — ${fmtNum(t.n.nonaktif)} dinonaktifkan · ${fmtNum(t.n.keluar)} dikeluarkan · ${fmtNum(t.n.pindah)} pindah · ${fmtNum(t.n.kuota)} melebihi 2 anak.</p>` : ''}</div></div>`
+      + ((d.tinjau || []).length ? `<div class="banner warn mt-12">${ic('rule')}<div><b>${fmtNum(d.tinjau.length)} pegawai perlu ditinjau</b><p>${d.tinjau.slice(0, 8).map((x) => `${esc(x.NamaPegawai)} (<span class="mono">${esc(x.NIP)}</span>) — ${esc(x.Masalah)} <button type="button" class="link-btn" data-act="pgDetail" data-nip="${esc(x.NIP)}" data-tab="keluarga" style="font-size:12px">Lihat detail</button>`).join('<br>')}${d.tinjau.length > 8 ? '<br>…' : ''}</p></div></div>` : '');
+    const ren = d.rencana || [], n = (g) => ren.filter((x) => mutGrup(x.Jenis) === g).length, kpi = PAGES.dashboard.kpi;
+    $('[data-mt-kpi]').innerHTML = `<div class="kpis k4">${kpi({ ic: 'block', tone: 'red', t: 'Akan Dinonaktifkan', v: fmtNum(n('nonaktif')), m: '21 th / surat kuliah habis' })}${kpi({ ic: 'person_remove', tone: 'amber', t: 'Akan Dikeluarkan', v: fmtNum(n('keluar')), m: 'genap 25 tahun' })}${kpi({ ic: 'swap_horiz', tone: 'blue', t: 'Pindah Tanggungan', v: fmtNum(n('pindah')), m: 'pengganti & > 2 anak' })}${kpi({ ic: 'history', tone: 'green', t: 'Riwayat ' + (d.periodeRiwayat ? BLS[+d.periodeRiwayat.slice(5, 7) - 1] + ' ' + d.periodeRiwayat.slice(0, 4) : ''), v: fmtNum((d.riwayat || []).length), m: 'perubahan tercatat' })}</div>`;
+    $('[data-mt-tabs]').innerHTML = [['rencana', `Akan Diproses · ${fmtTgl(d.tglMutasi, true)}`, ren.length], ['perkiraan', 'Perkiraan 3 Bulan', (d.perkiraan || []).length], ['riwayat', 'Riwayat Mutasi', (d.riwayat || []).length]]
+      .map((x) => `<button type="button" class="tab ${this.tab === x[0] ? 'on' : ''}" data-act="mtTab" data-t="${x[0]}" role="tab" aria-selected="${this.tab === x[0]}">${x[1]}<span class="cnt">${fmtNum(x[2])}</span></button>`).join('');
+    const pb = $('[data-mt-per-box]'), ps = $('#mt-per');
+    if (pb) { pb.hidden = this.tab !== 'riwayat'; const per = (d.periodeList || []).length ? d.periodeList : [d.periodeRiwayat]; ps.innerHTML = per.map((p) => `<option value="${esc(p)}" ${p === d.periodeRiwayat ? 'selected' : ''}>Gaji ${esc(namaBulan(p))}</option>`).join(''); }
+    const list = this.saring(), pages = Math.max(1, Math.ceil(list.length / this.size)); if (this.page > pages) this.page = pages;
+    const hal = list.slice((this.page - 1) * this.size, this.page * this.size), box = $('[data-mt-list]');
+    if (!list.length) {
+      box.innerHTML = this.tab === 'rencana' ? emptyBox('Tidak ada perubahan pada mutasi berikutnya', `Belum ada anak yang perlu diproses untuk gaji ${d.gaji}.`, 'task_alt')
+        : this.tab === 'perkiraan' ? emptyBox('Tidak ada perkiraan', 'Tidak ada anak ditanggung yang akan keluar dalam 3 bulan berikutnya.', 'task_alt')
+          : emptyBox('Belum ada riwayat', 'Belum ada perubahan tanggungan anak pada periode ini.', 'history');
+      return;
+    }
+    const badge = (x) => { const s = MUT_ST[x.Jenis] || ['b-mut', 'info', x.Jenis]; return `<span class="badge ${s[0]}">${ic(s[1])}${esc(s[2])}</span>`; };
+    const anak = (x) => `<b>${esc(x.NamaAnak)}</b><small class="muted" style="display:block">${x.AnakKe ? 'Anak ke-' + esc(x.AnakKe) + ' · ' : ''}lahir ${fmtTgl(x.TanggalLahir, true)}</small>`;
+    const ket = (x) => `${esc(x.Keterangan || '')}${this.tab === 'perkiraan' ? `<small class="faint" style="display:block">Diproses ${fmtTgl(x.TglMutasi, true)} · gaji ${esc(namaBulan(x.Periode))}</small>` : this.tab === 'riwayat' ? `<small class="faint" style="display:block">${esc(x.Sumber)} · ${fmtWaktu(x.Waktu)}${x.Dipulihkan ? ' · dipulihkan' : ''}</small>` : ''}`;
+    const aksi = (x) => `<div class="row wrap" style="gap:6px;justify-content:flex-end">${this.tab === 'riwayat' && isSA() && x.BisaPulih ? `<button type="button" class="btn btn-xs btn-soft" data-act="mtPulih" data-id="${esc(x.ID)}" data-nama="${esc(x.NamaAnak)}">${ic('restore', 's16')}Pulihkan</button>` : ''}<button type="button" class="btn btn-xs btn-outline" data-act="pgDetail" data-nip="${esc(x.NIP)}" data-tab="keluarga">${ic('visibility', 's16')}Detail</button></div>`;
+    box.innerHTML = `<div class="tbl-wrap responsive"><table class="tbl"><thead><tr><th>Pegawai</th>${isSA() ? '<th>Unit Kerja</th>' : ''}<th>Anak</th><th>Perubahan</th><th>Keterangan</th><th class="c-act">Aksi</th></tr></thead><tbody>${hal.map((x) => `<tr><td><div class="person">${avatar(x.NamaPegawai)}<div><b>${esc(x.NamaPegawai)}</b><small class="mono">${esc(fmtNip(x.NIP))}</small></div></div></td>${isSA() ? `<td>${esc(x.UnitKerja)}</td>` : ''}<td>${anak(x)}</td><td>${badge(x)}</td><td style="max-width:340px">${ket(x)}</td><td class="c-act">${aksi(x)}</td></tr>`).join('')}</tbody></table></div>
+      <div class="cards-list">${hal.map((x) => `<div class="li-card"><div class="row">${avatar(x.NamaPegawai)}<div class="grow" style="min-width:0"><b class="truncate" style="display:block">${esc(x.NamaPegawai)}</b><small class="muted mono">${esc(fmtNip(x.NIP))}${isSA() ? ' · ' + esc(x.UnitKerja) : ''}</small></div></div><div>${anak(x)}</div><div>${badge(x)}</div><div style="font-size:12.5px">${ket(x)}</div>${aksi(x)}</div>`).join('')}</div>
+      ${pager(list.length, this.page, this.size, 'mtPage')}`;
+  },
+
+  async pdf() {
+    const d = this.d; if (!d) return;
+    const list = this.saring();
+    if (!list.length) return toast('info', 'Tidak ada data', 'Daftar kosong untuk tab & filter ini.');
+    await loadLib('jspdf');
+    const per = new Map();
+    list.forEach((x) => {
+      if (!per.has(x.NIP)) per.set(x.NIP, { nip: x.NIP, nama: x.NamaPegawai, unit: x.UnitKerja, c: {}, ditanggung: x.Ditanggung, tgl: x.TglMutasi || '' });
+      const o = per.get(x.NIP); o.c[x.Jenis] = (o.c[x.Jenis] || 0) + 1;
+    });
+    const rows = [...per.values()].sort((a, b) => String(a.unit).localeCompare(String(b.unit)) || String(a.nama).localeCompare(String(b.nama)));
+    const jml = (o, ks) => ks.reduce((s, k) => s + (o.c[k] || 0), 0);
+    const kol = [['NONAKTIF_21', 'NONAKTIF_SUKET', 'NONAKTIF'], ['KELUAR_25', 'DIHAPUS'], ['PINDAH', 'AKTIF'], ['KUOTA']];
+    const tot = [0, 0, 0, 0];
+    const body = rows.map((o, i) => {
+      const v = kol.map((ks, j) => { const n = jml(o, ks); tot[j] += n; return n || '–'; });
+      const ket = Object.keys(o.c).map((k) => `${o.c[k]} anak ${MUT_KET[k] || k}`).join('; ') + (this.tab === 'perkiraan' && o.tgl ? ` · diproses ${fmtTgl(o.tgl, true)}` : '');
+      return [i + 1, fmtNip(o.nip), o.nama, o.unit].concat(v, [this.tab === 'perkiraan' ? '–' : (o.ditanggung === '' || o.ditanggung === undefined ? '–' : String(o.ditanggung)), ket]);
+    });
+    body.push([{ content: 'JUMLAH', colSpan: 4, styles: { fontStyle: 'bold', halign: 'right' } }].concat(tot.map((n) => ({ content: String(n), styles: { fontStyle: 'bold' } })), [{ content: fmtNum(rows.length) + ' pegawai', colSpan: 2, styles: { fontStyle: 'bold' } }]));
+    const judul = this.tab === 'riwayat' ? `MUTASI TUNJANGAN ANAK — GAJI ${namaBulan(d.periodeRiwayat).toUpperCase()}` : this.tab === 'perkiraan' ? 'PERKIRAAN MUTASI TUNJANGAN ANAK (3 BULAN BERIKUTNYA)' : `RENCANA MUTASI TUNJANGAN ANAK — GAJI ${String(d.gaji).toUpperCase()}`;
+    const sub = this.tab === 'riwayat' ? 'Perubahan yang sudah diproses (mutasi bulanan, pengajuan & edit Superadmin)' : this.tab === 'perkiraan' ? 'Anak ditanggung yang akan keluar pada mutasi 3 bulan berikutnya bila tidak ada perubahan data' : `Akan diproses pada mutasi ${fmtTgl(d.tglMutasi)} — belum diterapkan`;
+    const doc = new window.jspdf.jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' }), W = doc.internal.pageSize.getWidth(), H = doc.internal.pageSize.getHeight();
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(13); doc.text(judul, 14, 14);
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(9); doc.setTextColor(90);
+    doc.text(S.cfg.instansi || BOOT.instansi || 'Dinas Kesehatan Kabupaten Minahasa Selatan', 14, 20);
+    doc.text(`${sub} · Cakupan: ${d.cakupan}${this.f.unit ? ' (' + this.f.unit + ')' : ''} · Dibuat ${fmtWaktu(nowIsoLokal())} oleh ${S.user.nama || S.user.username}`, 14, 25);
+    doc.autoTable({ startY: 30, head: [['No', 'NIP', 'Nama Pegawai', 'Unit Kerja', 'Anak Dinonaktifkan', 'Anak Dikeluarkan (25 th)', 'Anak Mulai Ditanggung', 'Tidak Ditanggung (> 2 anak)', 'Anak Ditanggung', 'Keterangan']], body,
+      styles: { fontSize: 7.5, cellPadding: 1.4, overflow: 'linebreak', valign: 'middle' }, headStyles: { fillColor: [26, 31, 77], textColor: 255, fontStyle: 'bold', halign: 'center' }, alternateRowStyles: { fillColor: [241, 243, 255] },
+      columnStyles: { 0: { cellWidth: 9, halign: 'center' }, 1: { cellWidth: 36 }, 2: { cellWidth: 42 }, 3: { cellWidth: 38 }, 4: { cellWidth: 20, halign: 'center' }, 5: { cellWidth: 22, halign: 'center' }, 6: { cellWidth: 20, halign: 'center' }, 7: { cellWidth: 22, halign: 'center' }, 8: { cellWidth: 17, halign: 'center' } }, margin: { left: 10, right: 10 },
+      didDrawPage: () => { doc.setFontSize(7.5); doc.setTextColor(140); doc.text('Nama anak tidak dicantumkan. Rincian per anak tersedia di menu Mutasi Tunjangan Anak.', 10, H - 6); doc.text(`${S.cfg.appName || BRAND.nama} · Halaman ${doc.internal.getNumberOfPages()}`, W - 10, H - 6, { align: 'right' }); } });
+    doc.save(`Mutasi_Tunjangan_Anak_${this.tab === 'riwayat' ? d.periodeRiwayat : this.tab === 'perkiraan' ? 'Perkiraan' : 'Rencana_' + d.periode}_${todayYmd()}.pdf`);
+    toast('ok', 'PDF diunduh', `${fmtNum(rows.length)} pegawai · tanpa nama anak`);
+  },
+  async jalankan() {
+    const d = this.d; if (!d) return;
+    const ren = d.rencana || [], n = (g) => ren.filter((x) => mutGrup(x.Jenis) === g).length;
+    const ok = await Modal.confirm({ title: `Jalankan mutasi untuk gaji ${d.gaji}?`, icon: 'published_with_changes',
+      msg: ren.length ? `<p><b>${fmtNum(ren.length)} perubahan</b> akan diterapkan: ${fmtNum(n('nonaktif'))} dinonaktifkan, ${fmtNum(n('keluar'))} dikeluarkan (25 th), ${fmtNum(n('pindah'))} pindah tanggungan / > 2 anak.</p><div class="banner warn mt-12">${ic('info')}<div><p style="margin:0">Anak yang genap 25 tahun <b>dihapus</b> dari Tunjangan Keluarga (salinannya disimpan di Riwayat Mutasi dan dapat dipulihkan). Pegawai, Admin Unit, dan Superadmin akan diberi tahu.</p></div></div>` : `<p>Tidak ada perubahan yang perlu diproses untuk gaji ${esc(d.gaji)}. Hasilnya tetap dicatat sebagai mutasi terakhir.</p>`,
+      ok: 'Jalankan Mutasi' });
+    if (!ok) return;
+    let r; try { r = await Sync.run('Menjalankan mutasi…', API.call('mutasi.jalankan', {})); } catch (e) { errToast(e, 'Mutasi gagal'); return; }
+    toast('ok', `Mutasi gaji ${namaBulan(r.periode)} selesai`, `${fmtNum(r.n.nonaktif)} dinonaktifkan · ${fmtNum(r.n.keluar)} dikeluarkan · ${fmtNum(r.n.pindah)} pindah · ${fmtNum(r.n.kuota)} melebihi 2 anak`, { ms: 8000 });
+    this.tab = 'riwayat'; this.page = 1; this.d = null; PAGES.dashboard.done = false;
+    await this.muat(r.periode);
+  },
+  async pulihkan(id, nama) {
+    const ok = await Modal.confirm({ title: `Pulihkan ${nama}?`, icon: 'restore', msg: 'Anak dikembalikan ke data Tunjangan Keluarga dengan status <b>Tidak Aktif</b>. Perbaiki tanggal lahir lalu aktifkan lewat <b>Lihat Detail → Tunjangan Keluarga</b>. Bila tanggal lahir memang sudah benar, anak akan dikeluarkan lagi pada mutasi berikutnya.', ok: 'Pulihkan' });
+    if (!ok) return;
+    try { const r = await Sync.run('Memulihkan…', API.call('mutasi.pulihkan', { id })); toast('ok', 'Anak dipulihkan', `${r.nama} — perbaiki data di Lihat Detail.`); }
+    catch (e) { errToast(e, 'Gagal memulihkan'); return; }
+    await this.muat(this.d && this.d.periodeRiwayat);
+  }
+};
+function nowIsoLokal() { const n = new Date(), z = (v) => String(v).padStart(2, '0'); return `${n.getFullYear()}-${z(n.getMonth() + 1)}-${z(n.getDate())}T${z(n.getHours())}:${z(n.getMinutes())}:00`; }
+INP.mtQ = debounce((el) => { const pg = PAGES.mutasi; pg.f.q = el.value; pg.page = 1; pg.render(); }, 150);
+CHG.mtF = () => { const pg = PAGES.mutasi; pg.f.jenis = $('#mt-j').value; const u = $('#mt-u'); pg.f.unit = u ? u.value : ''; pg.page = 1; pg.render(); };
+CHG.mtPer = (el) => { const pg = PAGES.mutasi; pg.page = 1; pg.muat(el.value); };
+ACT.mtTab = (el) => { const pg = PAGES.mutasi; pg.tab = el.dataset.t; pg.page = 1; pg.render(); };
+ACT.mtPage = (el) => { const pg = PAGES.mutasi; pg.page = +el.dataset.p || 1; pg.render(); };
+ACT.mtSegar = () => PAGES.mutasi.muat();
+ACT.mtJalankan = () => PAGES.mutasi.jalankan();
+ACT.mtPulih = (el) => PAGES.mutasi.pulihkan(el.dataset.id, el.dataset.nama);
+ACT.mtPdf = (el) => { const old = el.innerHTML; el.disabled = true; el.innerHTML = '<span class="spin"></span>Menyiapkan…'; PAGES.mutasi.pdf().catch((e) => errToast(e, 'PDF gagal dibuat')).finally(() => { el.disabled = false; el.innerHTML = old; }); };
 
 init();
