@@ -954,3 +954,9 @@ button.al-item:hover { border-color: var(--primary-soft-2); background: var(--su
   .sk-slip ol { margin: 2.5mm 0 1.5mm; padding-left: 5mm; font-size: 8.8pt; }
   .sk-w { font-size: 8.5pt; color: #B3261E; font-weight: 700; }
 }
+.gp-mat th, .gp-mat td { padding: 7px 10px; font-size: 12.5px; }
+.gp-mat th { text-transform: none; letter-spacing: 0; }
+.gp-mat thead th { position: sticky; top: 0; z-index: 2; background: var(--surface-2); }
+.gp-mat th:first-child, .gp-mat td:first-child { position: sticky; left: 0; z-index: 1; background: var(--surface); }
+.gp-mat thead th:first-child { z-index: 3; background: var(--surface-2); }
+.gp-hint:empty { display: none; }

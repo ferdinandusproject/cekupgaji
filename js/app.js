@@ -1,4 +1,4 @@
-/* CEKUP-GAJI v3.5.1 · build ef3d36936b — dibangkitkan oleh build.py dari src/js/*.js */
+/* CEKUP-GAJI v3.6.0 · build e1f5526f86 — dibangkitkan oleh build.py dari src/js/*.js */
 'use strict';
 
 const $ = (s, el) => (el || document).querySelector(s);
@@ -407,7 +407,7 @@ const ROUTES = {
   kelola: { label: 'Kelola Pegawai', icon: 'group', group: 'ADMINISTRASI', roles: SA, sub: [['akun', 'Daftar Akun'], ['tambah', 'Tambah Pegawai'], ['import', 'Import Pegawai'], ['admin', 'Akun Admin Unit']] },
   gaji: { label: 'Rincian Gaji', icon: 'receipt_long', group: 'ADMINISTRASI', roles: SA, sub: [['input', 'Input Manual'], ['import', 'Import Gaji']] },
   crm: { label: 'CRM & Blast WA', icon: 'campaign', group: 'ADMINISTRASI', roles: SA, sub: [['kontak', 'Kontak'], ['blast', 'Blast WhatsApp'], ['antrean', 'Antrean Pesan']] },
-  pengaturan: { label: 'Pengaturan', icon: 'settings', group: 'ADMINISTRASI', roles: SA, sub: [['umum', 'Umum & Sistem'], ['notifikasi', 'Notifikasi WA & Email'], ['migrasi', 'Migrasi Data']] },
+  pengaturan: { label: 'Pengaturan', icon: 'settings', group: 'ADMINISTRASI', roles: SA, sub: [['umum', 'Umum & Sistem'], ['notifikasi', 'Notifikasi WA & Email'], ['gaji', 'Tabel Gaji Pokok'], ['migrasi', 'Migrasi Data']] },
   pantau: { label: 'Pantau Database', icon: 'monitoring', group: 'ADMINISTRASI', roles: SA, sub: [['kapasitas', 'Kapasitas & Limit'], ['audit', 'Audit Log'], ['arsip', 'Arsip Data']] },
   laporan: { label: 'Laporan / Export', icon: 'download', group: 'LAINNYA', roles: ADM },
   password: { label: 'Ubah Password', icon: 'lock_reset', group: 'LAINNYA', roles: ALL },
@@ -742,7 +742,7 @@ const ACT = {
     if (n && n.Dibaca !== 'YA') { n.Dibaca = 'YA'; S.notif.unread = Math.max(0, S.notif.unread - 1); renderNotifDot(); API.call('notif.baca', { ids: [n.ID] }).catch(() => { }); }
     Pop.close();
     const [r, arg] = String(el.dataset.rute || '').split(':');
-    if (r === 'persetujuan') go('persetujuan', { id: arg }); else if (r === 'riwayat') go('riwayat', { id: arg }); else if (r === 'ajukan') go('ajukan', { jenis: arg }); else if (allowed(r)) go(r);
+    if (r === 'persetujuan') go('persetujuan', { id: arg }); else if (r === 'cuti' && /^\d{18}$/.test(arg || '')) bukaDetailPegawai(arg, 'cuti'); else if (r === 'riwayat') go('riwayat', { id: arg }); else if (r === 'ajukan') go('ajukan', { jenis: arg }); else if (allowed(r)) go(r);
   },
   meMenu: (el) => meMenu(el),
   logout: () => Auth.logout('Anda telah keluar. Sampai jumpa!'),
@@ -1291,7 +1291,7 @@ const FS = {
   ]
 };
 const FS_LABEL = {}; Object.keys(FS).forEach((k) => FS[k].forEach((f) => { FS_LABEL[f.k] = f.l; }));
-Object.assign(FS_LABEL, { Pangkat: 'Pangkat', UnitKerja: 'Unit Kerja', JenisAnggota: 'Jenis Anggota', TanggalLahir: 'Tanggal Lahir', Pekerjaan: 'Pekerjaan', Hubungan: 'Hubungan', AnakKe: 'Anak ke-', StatusASN: 'Pasangan ASN', NIPPasangan: 'NIP Pasangan', StatusTunjangan: 'Status Tunjangan', Tanggungan: 'Usulan Tanggungan' });
+Object.assign(FS_LABEL, { Pangkat: 'Pangkat', UnitKerja: 'Unit Kerja', JenisAnggota: 'Jenis Anggota', TanggalLahir: 'Tanggal Lahir', Pekerjaan: 'Pekerjaan', Hubungan: 'Hubungan', AnakKe: 'Anak ke-', StatusASN: 'Pasangan ASN', NIPPasangan: 'NIP Pasangan', StatusTunjangan: 'Status Tunjangan', Tanggungan: 'Usulan Tanggungan', StatusKuliah: 'Pembiayaan Kuliah', TglKK: 'Tanggal KK (anak tiri)' });
 
 function golOptions(val) {
   const pns = S.master.pangkat.filter((p) => p.j !== 'PPPK'), pppk = S.master.pangkat.filter((p) => p.j === 'PPPK');
@@ -1401,6 +1401,10 @@ function memberCard(i, m, o) {
   const semPilih = m.KuliahSemester || (exK.berlaku && exK.sisa !== null && exK.sisa <= 30 ? semNext.kode : semKini.kode);
   const kuliahStatus = !ex ? '' : !exK.ada ? '' : !exK.berlaku ? `<p style="color:var(--danger);font-weight:600">Surat tersimpan sudah kedaluwarsa (berakhir ${fmtTgl(exK.sampai)}).</p>` : exK.sampai ? `<p>Surat tersimpan berlaku s.d. <strong>${fmtTgl(exK.sampai)}</strong>${exK.sisa <= 30 ? ` — ${exK.sisa} hari lagi, unggah surat semester berikutnya.` : '.'}</p>` : '';
   const tag = m.ID ? `<span class="badge b-info">${ic('sync')}Perbarui data terdaftar</span>` : `<span class="badge b-pri">${ic('person_add')}Anggota baru</span>`;
+
+  const angkat = anak && m.Hubungan === 'Angkat', tiri = anak && m.Hubungan === 'Tiri';
+  const kuliahDilarang = anak && KULIAH_DILARANG[m.StatusKuliah] && umur !== null && umur >= 21 && !tdkTanggung && ['Tidak Ditanggung', 'Tidak Aktif'].indexOf(m.StatusTunjangan) < 0;
+  const tiriLama = !!(ex && ex.Hubungan === 'Tiri' && ex.TglKK), putusanWajib = angkat && !(ex && ex.DokPutusan) && !o.docOptional;
   return `<div class="member ${anak ? 'anak' : ''} ${perluKuliah ? 'warn' : ''}" data-member="${i}" data-id="${esc(m.ID || '')}">
     <div class="member-h"><div class="row wrap"><span class="badge b-pri" data-no>Anggota ${i + 1}</span><b style="font-size:14px">${pas ? 'Pasangan (Istri/Suami)' : anak ? 'Anak' : 'Pilih jenis anggota'}</b>${tag}${umur !== null ? `<span class="badge ${perluKuliah ? 'b-warn' : 'b-mut'}">${ic(perluKuliah ? 'warning' : 'cake')}Usia ${umur} tahun</span>` : ''}</div>
       ${o.removable !== false ? `<button type="button" class="btn btn-ic btn-danger-o" data-act="memDel" data-i="${i}" aria-label="Hapus anggota ${i + 1}" title="Hapus anggota ini">${ic('delete', 's18')}</button>` : ''}</div>
@@ -1409,9 +1413,10 @@ function memberCard(i, m, o) {
       <div class="field span2" data-f="Nama"><label>Nama Lengkap <span class="req">*</span></label><input class="input" name="Nama" value="${esc(m.Nama || '')}" maxlength="120" placeholder="Sesuai KTP/KK/Akta"><div class="ferr" hidden></div></div>
       <div class="field" data-f="TanggalLahir"><label>Tanggal Lahir <span class="req">*</span></label><input class="input" type="date" name="TanggalLahir" value="${esc(m.TanggalLahir || '')}" max="${todayYmd()}" data-change="memTgl"><div class="ferr" hidden></div></div>
       <div class="field ${pas ? 'span2' : ''}" data-f="Pekerjaan"><label>Pekerjaan</label><input class="input" name="Pekerjaan" value="${esc(m.Pekerjaan || '')}" maxlength="100" placeholder="${anak ? 'mis. Pelajar/Mahasiswa' : 'mis. Wiraswasta'}"></div>
-      ${anak ? `<div class="field" data-f="Hubungan"><label>Status Anak</label><select class="select" name="Hubungan">${optList(['Kandung', 'Tiri', 'Angkat'], m.Hubungan || 'Kandung', '— Pilih —')}</select></div>
+      ${anak ? `<div class="field" data-f="Hubungan"><label>Status Anak</label><select class="select" name="Hubungan" data-change="memTgl">${optList(['Kandung', 'Tiri', 'Angkat'], m.Hubungan || 'Kandung', '— Pilih —')}</select></div>
       <div class="field" data-f="AnakKe"><label>Anak ke-</label><input class="input" name="AnakKe" value="${esc(m.AnakKe || '')}" inputmode="numeric" maxlength="2" placeholder="1"></div>` : ''}
       ${o.sa && m.ID ? `<div class="field" data-f="StatusTunjangan"><label>Status Tunjangan</label><select class="select" name="StatusTunjangan">${optList(['Aktif', 'Tidak Aktif', 'Tidak Ditanggung'], m.StatusTunjangan, '— Tetap —')}</select><div class="fhint">Maks. 1 suami/istri + 2 anak Aktif</div></div>` : ''}
+      ${tiri ? `<div class="field span2" data-f="TglKK"><label>Tanggal terbit Kartu Keluarga terbaru${tiriLama ? '' : ' <span class="req">*</span>'}</label><input class="input" type="date" name="TglKK" value="${esc(String(m.TglKK || '').slice(0, 10))}" max="${todayYmd()}" data-change="memKK"><div class="ferr" hidden></div><div class="fhint">KK yang memuat anak tiri ini. Tunjangan berlaku paling cepat gaji bulan berikutnya setelah tanggal ini.</div></div>` : ''}
       ${anak && !(o.sa && m.ID) ? `<div class="field" data-f="Tanggungan"><label>Tunjangan anak</label><select class="select" name="Tanggungan" data-change="memTgl">${[['', 'Otomatis (maks. 2 anak)'], ['Ditanggung', 'Ditanggung'], ['Tidak Ditanggung', 'Tidak Ditanggung']].map((x) => `<option value="${x[0]}" ${x[0] === (m.Tanggungan || '') ? 'selected' : ''}>${x[1]}</option>`).join('')}</select><div class="fhint">${ex ? 'Saat ini: ' + esc(ex.StatusTunjangan || 'Aktif') + ' · ' : ''}Pilih "Ditanggung" untuk memindahkan tunjangan ke anak ini.</div></div>` : ''}
     </div>
     ${pas ? `<div class="asn-box"><div><b>Apakah pasangan berstatus ASN (PNS/PPPK)?</b><div class="muted" style="font-size:12px">Jika Ya, tunjangan hanya dapat diterima salah satu pihak — NIP pasangan wajib diisi.</div></div>
@@ -1420,7 +1425,12 @@ function memberCard(i, m, o) {
     ${lewat25 ? `<div class="banner bad">${ic('block')}<div><b>Anak berusia ${umur} tahun</b><p>Batas usia tunjangan anak adalah <strong>25 tahun</strong> — anak ini tidak dapat didaftarkan sebagai tanggungan dan dikeluarkan otomatis pada mutasi tanggal 15.</p></div></div>` : ''}
     ${tdkTanggung && umur !== null && umur >= 21 ? `<div class="banner info">${ic('info')}<div><p style="margin:0">Anak ini <b>tidak ditanggung</b>, jadi Surat Keterangan Aktif Kuliah tidak wajib.</p></div></div>` : ''}
     ${perluKuliah ? `<div class="banner warn">${ic('warning')}<div><b>Anak telah berusia ${umur} tahun (lahir ${fmtTgl(m.TanggalLahir)})</b><p>Tunjangan anak usia ≥ 21 tahun hanya dibayarkan bila masih mahasiswa aktif. <strong>Surat Keterangan Aktif Kuliah berlaku 1 semester</strong> dan wajib diperbarui setiap semester.</p>${kuliahStatus}</div></div>` : kuliahSegera ? `<div class="banner info">${ic('school')}<div><b>Genap 21 tahun dalam ${h21} hari</b><p>Bila masih kuliah, lampirkan Surat Keterangan Aktif Kuliah sekarang agar tunjangan tidak dinonaktifkan saat anak berusia 21 tahun.</p></div></div>` : ''}
-    ${m.JenisAnggota && (!o.sharedDocs || tampilKuliah) ? `<div>${o.sharedDocs ? '' : '<div class="flabel mb-8">Lampiran dokumen sah (PDF, maks. 1 MB per berkas)</div>'}<div class="fgrid ${!o.sharedDocs && tampilKuliah ? 'c3' : ''}">
+    ${kuliahDilarang ? `<div class="banner bad">${ic('block')}<div><b>Kuliah dengan ${esc(m.StatusKuliah)}</b><p>Tidak memperpanjang tunjangan anak setelah usia 21 tahun. Pilih <strong>"Tidak Ditanggung"</strong> untuk anak ini${o.sa && m.ID ? ' (atau ubah Status Tunjangan)' : ''}.</p></div></div>` : ''}
+    ${angkat ? `<div class="banner info">${ic('gavel')}<div><p style="margin:0">Anak angkat wajib dilampiri <b style="display:inline">salinan Putusan/Penetapan Pengadilan</b>. Anak angkat yang ditanggung tunjangan paling banyak <b style="display:inline">1 orang</b>.</p></div></div>` : ''}
+    ${tiri && o.sharedDocs ? `<div class="banner info">${ic('family_restroom')}<div><p style="margin:0">Anak tiri baru / tanggal KK berubah: unggah <b style="display:inline">Kartu Keluarga terbaru</b> yang memuat anak ini di bagian dokumen usulan.</p></div></div>` : ''}
+    ${m.JenisAnggota && (!o.sharedDocs || tampilKuliah || angkat) ? `<div>${o.sharedDocs ? '' : '<div class="flabel mb-8">Lampiran dokumen sah (PDF, maks. 1 MB per berkas)</div>'}<div class="fgrid ${!o.sharedDocs && tampilKuliah ? 'c3' : ''}">
+      ${angkat ? dropzone(key + '.DokPutusan', { label: 'Putusan/Penetapan Pengadilan (PDF)', req: putusanWajib, existing: ex ? ex.DokPutusan : '', hint: 'Pengangkatan anak yang sah' }) : ''}
+      ${tampilKuliah ? `<div class="field" data-f="StatusKuliah"><label>Status pembiayaan kuliah</label><select class="select" name="StatusKuliah" data-change="memTgl">${optList(STATUS_KULIAH, m.StatusKuliah || '', '— Pilih —')}</select><div class="ferr" hidden></div><div class="fhint">Wajib bila mengunggah surat baru. Beasiswa/Ikatan Dinas tidak memperpanjang tunjangan setelah 21 tahun.</div></div>` : ''}
       ${o.sharedDocs ? '' : dropzone(key + '.DokKP4', { label: 'Formulir KP4', req: !(ex && ex.DokKP4) && !o.docOptional, existing: ex ? ex.DokKP4 : '', hint: 'Ditandatangani pimpinan' })}
       ${o.sharedDocs ? '' : dropzone(key + '.DokKK', { label: 'Kartu Keluarga', req: !(ex && ex.DokKK) && !o.docOptional, existing: ex ? ex.DokKK : '', hint: 'KK terbaru / legalisir' })}
       ${tampilKuliah ? dropzone(key + '.DokKuliah', { label: 'Surat Keterangan Aktif Kuliah (PDF)', req: kuliahWajib, existing: ex ? ex.DokKuliah : '', hint: 'Dari perguruan tinggi · berlaku 1 semester' }) : ''}
@@ -1437,8 +1447,12 @@ function readMember(card) {
   const tg = card.querySelector('[name="Tanggungan"]'); if (tg && tg.value) m.Tanggungan = tg.value;
   const ks = card.querySelector('[name="KuliahSemester"]'); if (ks && ks.value) m.KuliahSemester = ks.value;
   const ns = card.querySelector('[name="NomorSuratKuliah"]'); if (ns) m.NomorSuratKuliah = String(ns.value || '').trim();
+  const sk = card.querySelector('[name="StatusKuliah"]'); if (sk) m.StatusKuliah = sk.value;
+  const kk = card.querySelector('[name="TglKK"]'); if (kk) m.TglKK = kk.value;
   return m;
 }
+
+const STATUS_KULIAH = ['Mandiri/Umum', 'Beasiswa', 'Ikatan Dinas'], KULIAH_DILARANG = { Beasiswa: 1, 'Ikatan Dinas': 1 };
 function validateMember(card, m, pfx, docOptional, exist, sharedDocs) {
   const errs = {}, key = `${pfx}:a${card.dataset.member}`;
   if (!m.JenisAnggota) errs.JenisAnggota = 'Pilih jenis anggota.';
@@ -1447,6 +1461,15 @@ function validateMember(card, m, pfx, docOptional, exist, sharedDocs) {
   if (m.JenisAnggota === 'Pasangan' && m.StatusASN === 'Ya' && !/^\d{18}$/.test(m.NIPPasangan)) errs.NIPPasangan = 'NIP pasangan wajib 18 digit angka.';
   if (m.JenisAnggota === 'Anak' && FILES.get(key + '.DokKuliah') && !m.NomorSuratKuliah) errs.NomorSuratKuliah = 'Nomor Surat Keterangan Aktif Kuliah wajib diisi.';
   if (m.JenisAnggota === 'Anak' && m.TanggalLahir && usia(m.TanggalLahir) >= 25) errs.TanggalLahir = 'Berusia 25 tahun ke atas — bukan tanggungan tunjangan anak.';
+  if (m.JenisAnggota === 'Anak') {
+    if (FILES.get(key + '.DokKuliah') && !m.StatusKuliah) errs.StatusKuliah = 'Pilih status pembiayaan kuliah.';
+    else if (KULIAH_DILARANG[m.StatusKuliah] && m.Tanggungan !== 'Tidak Ditanggung' && ['Tidak Ditanggung', 'Tidak Aktif'].indexOf(m.StatusTunjangan) < 0 && usia(m.TanggalLahir) >= 21) errs.StatusKuliah = m.StatusKuliah + ' tidak memperpanjang tunjangan setelah 21 tahun — pilih "Tidak Ditanggung".';
+    if (m.Hubungan === 'Tiri') {
+      if (!m.TglKK && !(exist && exist.Hubungan === 'Tiri' && exist.TglKK)) errs.TglKK = 'Tanggal terbit Kartu Keluarga terbaru wajib diisi untuk anak tiri.';
+      else if (m.TglKK && m.TglKK > todayYmd()) errs.TglKK = 'Tidak boleh di masa depan.';
+    }
+    if (m.Hubungan === 'Angkat' && !docOptional && !FILES.get(key + '.DokPutusan') && !(exist && exist.DokPutusan)) errs[key + '.DokPutusan'] = 'Salinan Putusan/Penetapan Pengadilan (PDF) wajib untuk anak angkat.';
+  }
   if (!docOptional && m.JenisAnggota) {
     if (!sharedDocs && !FILES.get(key + '.DokKP4') && !(exist && exist.DokKP4)) errs[key + '.DokKP4'] = 'Formulir KP4 (PDF) wajib.';
     if (!sharedDocs && !FILES.get(key + '.DokKK') && !(exist && exist.DokKK)) errs[key + '.DokKK'] = 'Kartu Keluarga (PDF) wajib.';
@@ -1526,14 +1549,16 @@ const Detail = {
     const kuliahBanner = !warn ? '' : !ki.ada ? `<div class="banner warn">${ic('warning')}<div><b>Usia ≥ 21 tahun tanpa Surat Aktif Kuliah</b><p>Tunjangan anak berisiko kelebihan bayar.</p></div></div>`
       : !ki.berlaku ? `<div class="banner bad">${ic('event_busy')}<div><b>Surat Aktif Kuliah kedaluwarsa (${fmtTgl(ki.sampai)})</b><p>Unggah surat semester terbaru agar tunjangan dapat diaktifkan kembali.</p></div></div>`
       : ki.sisa !== null && ki.sisa <= 30 ? `<div class="banner warn">${ic('schedule')}<div><b>Surat Aktif Kuliah berakhir ${fmtTgl(ki.sampai)} (${ki.sisa} hari lagi)</b><p>Surat hanya berlaku 1 semester — siapkan surat semester berikutnya.</p></div></div>` : '';
-    const docs = [['DokKP4', 'KP4'], ['DokKK', 'Kartu Keluarga'], ['DokKuliah', 'Surat Aktif Kuliah']].filter((x) => k[x[0]]);
+    const docs = [['DokKP4', 'KP4'], ['DokKK', 'Kartu Keluarga'], ['DokKuliah', 'Surat Aktif Kuliah'], ['DokPutusan', 'Putusan Pengadilan']].filter((x) => k[x[0]]);
+    const angkatTanpa = anak && k.Hubungan === 'Angkat' && !k.DokPutusan;
     return `<div class="g-6"><div class="member ${anak ? 'anak' : ''} ${warn ? 'warn' : ''}" style="height:100%">
       <div class="member-h"><div class="row">${avatar(k.Nama)}<div><b>${esc(k.Nama)}</b><div class="muted" style="font-size:12px">${anak ? `Anak ${k.AnakKe ? 'ke-' + esc(k.AnakKe) : ''} · ${esc(k.Hubungan || 'Kandung')}` : 'Pasangan (Istri/Suami)'}</div></div></div>${bStatus(k.StatusTunjangan || 'Aktif')}</div>
-      <dl class="kv"><div><dt>Tanggal Lahir</dt><dd>${fmtTgl(k.TanggalLahir)}</dd></div><div><dt>Usia</dt><dd>${u === null ? '—' : u + ' tahun'}</dd></div><div><dt>Pekerjaan</dt><dd>${esc(k.Pekerjaan || '—')}</dd></div>${anak ? '' : `<div><dt>Pasangan ASN</dt><dd>${esc(k.StatusASN || 'Tidak')}${k.NIPPasangan ? `<div class="mono muted">${fmtNip(k.NIPPasangan)}</div>` : ''}</dd></div>`}</dl>
+      <dl class="kv"><div><dt>Tanggal Lahir</dt><dd>${fmtTgl(k.TanggalLahir)}</dd></div><div><dt>Usia</dt><dd>${u === null ? '—' : u + ' tahun'}</dd></div><div><dt>Pekerjaan</dt><dd>${esc(k.Pekerjaan || '—')}</dd></div>${anak ? '' : `<div><dt>Pasangan ASN</dt><dd>${esc(k.StatusASN || 'Tidak')}${k.NIPPasangan ? `<div class="mono muted">${fmtNip(k.NIPPasangan)}</div>` : ''}</dd></div>`}${anak && k.StatusKuliah ? `<div><dt>Pembiayaan Kuliah</dt><dd>${esc(k.StatusKuliah)}</dd></div>` : ''}${anak && k.Hubungan === 'Tiri' ? `<div><dt>Tanggal KK</dt><dd>${k.TglKK ? fmtTgl(k.TglKK) : '<span class="faint">—</span>'}</dd></div>` : ''}</dl>
       ${k.BerlakuGaji ? `<div class="muted" style="font-size:12px">${ic('payments', 's16')} Perubahan tanggungan terakhir berlaku untuk gaji <b>${esc(namaBulan(k.BerlakuGaji))}</b></div>` : ''}
       ${anak && ki.sampai ? `<div class="muted" style="font-size:12px">${ic('school', 's16')} Surat Aktif Kuliah semester ${esc(semesterDari(ki.sampai).label)} — berlaku s.d. <b>${fmtTgl(ki.sampai)}</b></div>` : ''}
       ${anak && k.NomorSuratKuliah ? `<div class="sk-box"><div><div class="caps" style="font-size:10px">Nomor Surat Keterangan Aktif Kuliah</div><span class="mono">${esc(k.NomorSuratKuliah)}</span></div>${ic('school', 'muted')}</div>` : ''}
       ${kuliahBanner}
+      ${angkatTanpa ? `<div class="banner warn">${ic('gavel')}<div><b>Belum ada Putusan/Penetapan Pengadilan</b><p>Anak angkat wajib dilampiri salinan putusan pengadilan.</p></div></div>` : ''}
       <div class="row wrap between"><div class="docs-list">${docs.length ? docs.map((x) => `<button class="doc-btn" data-act="doc" data-id="${esc(k[x[0]])}" data-t="${esc(x[1] + ' — ' + k.Nama)}">${ic('picture_as_pdf', 's18')}${x[1]}</button>`).join('') : '<span class="faint" style="font-size:12px">Belum ada dokumen</span>'}</div>
       ${sa ? `<div class="row"><button class="btn btn-xs btn-outline" data-act="edKel" data-id="${esc(k.ID)}">${ic('edit', 's16')}Edit</button><button class="btn btn-xs btn-ghost" data-act="hapusKel" data-id="${esc(k.ID)}" style="color:var(--danger)" aria-label="Hapus">${ic('delete', 's16')}</button></div>` : ''}</div></div></div>`;
   },
@@ -1579,10 +1604,12 @@ ACT.edRiw = (el) => {
   const tabKey = Object.keys(TAB_KAT).find((t) => TAB_KAT[t] === kat), row = id ? (d[tabKey] || []).find((x) => x.ID === id) : {};
   const dk = 'ed:' + kat; clearFiles(dk);
   const gaji = kat !== 'CUTI';
-  const m = Modal.open({ title: `${ic(id ? 'edit' : 'add')} ${id ? 'Edit' : 'Tambah'} ${JENIS_LABEL[kat]}`, size: 'lg', body: `<form id="f-ed">${formHtml(FS[kat], row || {}, 'er-')}<div class="fgrid mt-16">${dropzone(dk, { label: kat === 'CUTI' ? 'Berkas Surat Cuti (PDF)' : 'Dokumen SK (PDF)', req: kat === 'CUTI' && !id, existing: row && row.DokumenID, span: 1, hint: 'Opsional untuk Superadmin — maks. 1 MB' })}${gaji ? fieldGaji('er-gaji', row && row.BerlakuGaji) : ''}</div></form>${jabatanDatalist()}`, foot: `<button class="btn btn-outline" data-x2>Batal</button><button class="btn btn-primary" data-ok>${ic('save', 's18')}Simpan</button>` });
+  const m = Modal.open({ title: `${ic(id ? 'edit' : 'add')} ${id ? 'Edit' : 'Tambah'} ${JENIS_LABEL[kat]}`, size: 'lg', body: `<form id="f-ed">${formHtml(FS[kat], row || {}, 'er-')}${kat === 'PANGKAT' || kat === 'KGB' ? GP.kotak(kat, nip) : ''}<div class="fgrid mt-16">${dropzone(dk, { label: kat === 'CUTI' ? 'Berkas Surat Cuti (PDF)' : 'Dokumen SK (PDF)', req: kat === 'CUTI' && !id, existing: row && row.DokumenID, span: 1, hint: 'Opsional untuk Superadmin — maks. 1 MB' })}${gaji ? fieldGaji('er-gaji', row && row.BerlakuGaji) : ''}</div></form>${jabatanDatalist()}`, foot: `<button class="btn btn-outline" data-x2>Batal</button><button class="btn btn-primary" data-ok>${ic('save', 's18')}Simpan</button>` });
   m.el.querySelector('[data-x2]').onclick = m.close;
+  if (kat === 'PANGKAT' || kat === 'KGB') GP.hint(m.el.querySelector('#f-ed'));
   m.el.querySelector('[data-ok]').onclick = async () => {
     const { vals, errs } = readForm(m.el, FS[kat]);
+    if ((kat === 'PANGKAT' || kat === 'KGB') && !errs.GajiPokok) { const eg = GP.cek(m.el.querySelector('#f-ed')); if (eg) errs.GajiPokok = eg; }
     if (kat === 'CUTI' && !id && !FILES.get(dk)) errs[dk] = 'Berkas cuti wajib dilampirkan.';
     if (showErrs(m.el, errs)) return;
     const docs = FILES.get(dk) ? { DokumenID: await readPdf(FILES.get(dk)) } : {};
@@ -1612,9 +1639,9 @@ ACT.edKel = (el) => {
   box.innerHTML = memberCard(0, k, Object.assign({}, box._ctx, { existing: id ? k : null }));
   m.el.querySelector('[data-x2]').onclick = m.close;
   m.el.querySelector('[data-ok]').onclick = async () => {
-    const card = box.querySelector('[data-member]'), mm = readMember(card), errs = validateMember(card, mm, 'edk', true);
+    const card = box.querySelector('[data-member]'), mm = readMember(card), errs = validateMember(card, mm, 'edk', true, id ? k : null);
     if (showErrs(card, errs)) return;
-    const docs = {}; for (const x of ['DokKP4', 'DokKK', 'DokKuliah']) { const f = FILES.get('edk:a0.' + x); if (f) docs[x] = await readPdf(f); }
+    const docs = {}; for (const x of ['DokKP4', 'DokKK', 'DokKuliah', 'DokPutusan']) { const f = FILES.get('edk:a0.' + x); if (f) docs[x] = await readPdf(f); }
     const berlakuGaji = (m.el.querySelector('#edk-gaji') || {}).value || '';
     m.close(); clearFiles('edk:');
     simpanEdit(nip, Object.assign({ op: 'keluarga', data: mm, docs }, berlakuGaji ? { berlakuGaji } : {}), (dd) => { if (id) Object.assign(dd.keluarga.find((x) => x.ID === id), mm); else dd.keluarga.push(Object.assign({ ID: 'tmp-' + uid(), StatusTunjangan: 'Aktif', Usia: usia(mm.TanggalLahir) }, mm)); }).catch(() => { });
@@ -1676,7 +1703,7 @@ const CMP_F = {
   KGB: [['MasaKerja', 'Masa Kerja'], ['GajiPokok', 'Gaji Pokok'], ['TglDitetapkan', 'Tgl Penetapan'], ['TglBerlaku', 'Tgl Berlaku'], ['NomorSK', 'Nomor SK']],
   UNIT: [['UnitKerja', 'Unit Kerja'], ['TglDitetapkan', 'Tgl Penetapan'], ['TglBerlaku', 'Tgl Berlaku'], ['NomorSK', 'Nomor SK']]
 };
-const KEL_F = [['Nama', 'Nama'], ['TanggalLahir', 'Tanggal Lahir'], ['Pekerjaan', 'Pekerjaan'], ['Hubungan', 'Status Anak'], ['AnakKe', 'Anak ke-'], ['NomorSuratKuliah', 'No. Surat Aktif Kuliah'], ['StatusASN', 'Pasangan ASN'], ['NIPPasangan', 'NIP Pasangan']];
+const KEL_F = [['Nama', 'Nama'], ['TanggalLahir', 'Tanggal Lahir'], ['Pekerjaan', 'Pekerjaan'], ['Hubungan', 'Status Anak'], ['AnakKe', 'Anak ke-'], ['NomorSuratKuliah', 'No. Surat Aktif Kuliah'], ['StatusKuliah', 'Pembiayaan Kuliah'], ['TglKK', 'Tanggal KK (anak tiri)'], ['StatusASN', 'Pasangan ASN'], ['NIPPasangan', 'NIP Pasangan']];
 function fmtVal(k, v) {
   if (v === '' || v === null || v === undefined) return '<span class="faint">—</span>';
   if (/^Tgl|TanggalLahir/.test(k)) return fmtTgl(v);
@@ -1710,8 +1737,8 @@ const Cmp = {
       const bersama = [['DokKP4', 'Formulir KP4'], ['DokKK', 'Kartu Keluarga']].filter((x) => dok[x[0]]);
       return `<div class="stack">${bersama.length ? `<div class="sk-banner"><div style="min-width:0"><div class="caps" style="font-size:10px">Dokumen usulan (berlaku untuk seluruh anggota)</div><div class="docs-list mt-4">${bersama.map((x) => `<button class="doc-btn" data-act="doc" data-id="${esc(dok[x[0]])}" data-t="${esc(x[1])}">${ic('picture_as_pdf', 's18')}${x[1]}</button>`).join('')}</div></div></div>` : ''}${this.lampiran(dok)}${(dj.anggota || []).map((a, i) => {
         const ex = a.ID ? lama[a.ID] : null, u = usia(a.TanggalLahir), anak = a.JenisAnggota === 'Anak';
-        const fields = KEL_F.filter((f) => anak ? ['StatusASN', 'NIPPasangan'].indexOf(f[0]) < 0 && (f[0] !== 'NomorSuratKuliah' || a.NomorSuratKuliah || (ex && ex.NomorSuratKuliah)) : ['Hubungan', 'AnakKe', 'NomorSuratKuliah'].indexOf(f[0]) < 0);
-        const docs = [['DokKP4', 'KP4'], ['DokKK', 'Kartu Keluarga'], ['DokKuliah', 'Surat Aktif Kuliah']].map((x) => { const baru = dok['a' + i + '.' + x[0]], lamaId = ex && !(x[0] !== 'DokKuliah' && dok[x[0]]) ? ex[x[0]] : ''; return baru ? `<button class="doc-btn" data-act="doc" data-id="${esc(baru)}" data-t="${esc(x[1] + ' — ' + a.Nama)}">${ic('picture_as_pdf', 's18')}${x[1]} <span class="badge b-pri" style="padding:1px 6px">baru</span></button>` : lamaId ? `<button class="doc-btn" data-act="doc" data-id="${esc(lamaId)}" data-t="${esc(x[1] + ' — ' + a.Nama)}">${ic('picture_as_pdf', 's18')}${x[1]} <span class="faint" style="font-size:11px">tersimpan</span></button>` : ''; }).join('');
+        const fields = KEL_F.filter((f) => anak ? ['StatusASN', 'NIPPasangan'].indexOf(f[0]) < 0 && (f[0] !== 'NomorSuratKuliah' || a.NomorSuratKuliah || (ex && ex.NomorSuratKuliah)) && (f[0] !== 'StatusKuliah' || a.StatusKuliah || (ex && ex.StatusKuliah)) && (f[0] !== 'TglKK' || a.Hubungan === 'Tiri' || (ex && ex.Hubungan === 'Tiri')) : ['Hubungan', 'AnakKe', 'NomorSuratKuliah', 'StatusKuliah', 'TglKK'].indexOf(f[0]) < 0);
+        const docs = [['DokKP4', 'KP4'], ['DokKK', 'Kartu Keluarga'], ['DokKuliah', 'Surat Aktif Kuliah'], ['DokPutusan', 'Putusan Pengadilan']].map((x) => { const baru = dok['a' + i + '.' + x[0]], lamaId = ex && !(['DokKuliah', 'DokPutusan'].indexOf(x[0]) < 0 && dok[x[0]]) ? ex[x[0]] : ''; return baru ? `<button class="doc-btn" data-act="doc" data-id="${esc(baru)}" data-t="${esc(x[1] + ' — ' + a.Nama)}">${ic('picture_as_pdf', 's18')}${x[1]} <span class="badge b-pri" style="padding:1px 6px">baru</span></button>` : lamaId ? `<button class="doc-btn" data-act="doc" data-id="${esc(lamaId)}" data-t="${esc(x[1] + ' — ' + a.Nama)}">${ic('picture_as_pdf', 's18')}${x[1]} <span class="faint" style="font-size:11px">tersimpan</span></button>` : ''; }).join('');
         return `<div class="member ${anak ? 'anak' : ''} ${anak && u >= 21 ? 'warn' : ''}"><div class="member-h"><div class="row wrap"><span class="badge b-pri">Anggota ${i + 1}</span><b>${anak ? 'Anak' : 'Pasangan'} — ${esc(a.Nama)}</b>${ex ? `<span class="badge b-info">${ic('sync')}Perbarui data</span>` : sb._lama ? `<span class="badge b-mut">${ic('history')}Aplikasi lama</span>` : `<span class="badge b-ok">${ic('person_add')}Anggota baru</span>`}${u !== null ? `<span class="badge ${anak && u >= 21 ? 'b-warn' : 'b-mut'}">${u} tahun</span>` : ''}</div></div>
           ${ex ? `<div class="cmp">${this.col('Data Terdaftar', '<span class="badge b-mut">Sebelum</span>', fields, ex)}${this.col('Data Diajukan', '<span class="badge b-pri">Baru</span>', fields, a, ex, true)}</div>` : `<div class="kv c3">${fields.map((f) => `<div><dt>${f[1]}</dt><dd>${fmtVal(f[0], a[f[0]])}</dd></div>`).join('')}</div>`}
           ${anak && u >= 21 ? `<div class="banner warn">${ic('school')}<div><b>Anak berusia ${u} tahun</b><p>Tunjangan hanya dibayarkan jika Surat Keterangan Aktif Kuliah valid (berlaku 1 semester).${dok['a' + i + '.DokKuliah'] && semesterKode(a.KuliahSemester) ? ` Surat baru untuk <strong>Semester ${esc(semesterKode(a.KuliahSemester).label)}</strong>, berlaku s.d. <strong>${fmtTgl(semesterKode(a.KuliahSemester).akhir)}</strong>.` : ''}</p></div></div>` : ''}
@@ -1724,7 +1751,13 @@ const Cmp = {
     return sk + this.lampiran(dok) + `<div class="cmp">${kiri}${this.col(j === 'DATA_DIRI' ? 'Data Diajukan' : 'Riwayat Baru', '<span class="badge b-pri">Diajukan</span>', f, dj, sb._kosong ? null : sb, true)}</div>
       ${j === 'DATA_DIRI' ? `<p class="faint mt-8" style="font-size:12px">${ic('info', 's14')} Field berlatar ungu (●) adalah data yang berubah.</p>` : `<p class="faint mt-8" style="font-size:12px">${ic('info', 's14')} Riwayat baru ditambahkan tanpa menghapus riwayat lama; nilai terkini mengikuti tanggal berlaku terbaru.</p>`}`;
   },
-  html(pg) { return `<div class="stack">${this.head(pg)}<div>${this.body(pg)}</div></div>`; }
+
+  periksa(pg) {
+    const L = pg.Periksa || []; if (!L.length) return '';
+    const IC = { ok: 'check_circle', warn: 'warning', bad: 'error', info: 'info' };
+    return `<div class="stack-8">${L.map((c) => `<div class="banner ${IC[c.t] ? c.t : 'info'}">${ic(IC[c.t] || 'info')}<div><b>Pemeriksaan sistem</b><p>${esc(c.m)}</p></div></div>`).join('')}</div>`;
+  },
+  html(pg) { return `<div class="stack">${this.head(pg)}${this.periksa(pg)}<div>${this.body(pg)}</div></div>`; }
 };
 
 const PJ = {};
@@ -1824,13 +1857,14 @@ PAGES.ajukan = {
     let inner = '';
     if (j === 'KELUARGA') inner = this.kelHtml(d, pre);
     else if (j === 'DATA_DIRI') inner = formHtml(FS.DATA_DIRI, Object.assign({}, d.pegawai, this.st.prefill || {}), 'aj-');
-    else inner = formHtml(FS[j], pre, 'aj-') + `<div class="fgrid mt-16">${dropzone('ajk:DokumenID', { label: j === 'CUTI' ? 'Surat / Berkas Cuti (PDF)' : 'Dokumen SK (PDF)', req: 1, span: 1, hint: j === 'CUTI' ? 'Surat izin cuti yang sudah ditandatangani' : 'Scan SK asli · PDF maks. 1 MB' })}</div>`;
+    else inner = formHtml(FS[j], pre, 'aj-') + (j === 'PANGKAT' || j === 'KGB' ? GP.kotak(j, this.st.nip) : '') + `<div class="fgrid mt-16">${dropzone('ajk:DokumenID', { label: j === 'CUTI' ? 'Surat / Berkas Cuti (PDF)' : 'Dokumen SK (PDF)', req: 1, span: 1, hint: j === 'CUTI' ? 'Surat izin cuti yang sudah ditandatangani' : 'Scan SK asli · PDF maks. 1 MB' })}</div>`;
     const intro = j === 'DATA_DIRI' ? 'Ubah data yang perlu diperbarui. Data lain biarkan seperti semula.' : j === 'KELUARGA' ? 'Tambahkan atau perbarui pasangan/anak yang menjadi tanggungan tunjangan.' : j === 'CUTI' ? 'Riwayat cuti langsung tersimpan setelah dikirim.' : 'Isi sesuai SK terbaru. Riwayat lama tetap tersimpan.';
     form.innerHTML = `<form class="card" data-submit="ajukan" novalidate><div class="card-h"><div><div class="card-t"><span class="card-ic">${ic(JENIS_IC[j], 's18')}</span>${j === 'CUTI' ? 'Catat Riwayat Cuti' : 'Formulir ' + JENIS_LABEL[j]}</div><div class="card-s">${intro}</div></div><span class="badge ${KAT_INFO[j].tag[1]}">${KAT_INFO[j].tag[0]}</span></div>
       ${this.st.prefill ? `<div class="banner info mb-12">${ic('restart_alt')}<div><b>Isian sebelumnya dipulihkan</b><p>Periksa kembali data${j === 'KELUARGA' || j !== 'DATA_DIRI' ? ' dan lampiran dokumen' : ''} sebelum mengirim.</p></div></div>` : ''}
       ${inner}${j === 'JABATAN' ? jabatanDatalist() : ''}
       <div class="row between wrap mt-20" style="border-top:1px solid var(--border);padding-top:16px;gap:12px"><span class="faint" style="font-size:12px">${ic('lock', 's14')} Dokumen disimpan aman di Google Drive instansi.</span><div class="row"><button type="button" class="btn btn-outline" data-act="ajkReset">${ic('restart_alt', 's18')}Reset</button><button class="btn btn-primary" type="submit">${ic(j === 'CUTI' ? 'save' : 'send', 's18')}${j === 'CUTI' ? 'Simpan Cuti' : 'Kirim Pengajuan'}</button></div></div></form>`;
     if (j === 'KELUARGA') this.kelInit(d, pre);
+    if (j === 'PANGKAT' || j === 'KGB') GP.hint(form.querySelector('form'));
   },
   sideHtml(d, j) {
     const p = d.pegawai;
@@ -1899,7 +1933,11 @@ PAGES.ajukan = {
   kelDokWajib(k) {
     const f = $('[data-ajk-form]'), d = this.det(); if (!f || !d) return true;
     const cards = $$('[data-roster] [data-member]', f);
-    return !cards.length || cards.some((c) => { const ex = c.dataset.id ? (d.keluarga || []).find((x) => x.ID === c.dataset.id) : null; return !(ex && ex[k]); });
+    return !cards.length || cards.some((c) => {
+      const ex = c.dataset.id ? (d.keluarga || []).find((x) => x.ID === c.dataset.id) : null; if (!(ex && ex[k])) return true;
+      if (k !== 'DokKK') return false; const m = readMember(c);
+      return m.JenisAnggota === 'Anak' && m.Hubungan === 'Tiri' && (ex.Hubungan !== 'Tiri' || (m.TglKK || '') !== String(ex.TglKK || ''));
+    });
   },
 
   submit(f) {
@@ -1919,6 +1957,7 @@ PAGES.ajukan = {
           const m = readMember(c), ex = m.ID ? d.keluarga.find((x) => x.ID === m.ID) : null, e = validateMember(c, m, 'kel', false, ex, true);
           showErrs(c, e, true); if (!first && Object.keys(e).length) first = c.querySelector('.field.err');
           const kk = `kel:a${c.dataset.member}.DokKuliah`; if (FILES.get(kk)) docsMap[`a${pos}.DokKuliah`] = kk; else delete m.KuliahSemester;
+          const kp = `kel:a${c.dataset.member}.DokPutusan`; if (FILES.get(kp)) docsMap[`a${pos}.DokPutusan`] = kp;
           delete m.StatusTunjangan; ang.push(m);
         });
         const box = f.querySelector('[data-kel-docs]'), eDok = {};
@@ -1929,11 +1968,13 @@ PAGES.ajukan = {
         if (box) { showErrs(box, eDok, true); if (!first && Object.keys(eDok).length) first = box.querySelector('.field.err'); }
         if (first) { first.scrollIntoView({ behavior: 'smooth', block: 'center' }); return toast('warn', 'Periksa kembali isian', 'Ada data anggota keluarga yang belum lengkap.'); }
         if (ang.filter((a) => a.JenisAnggota === 'Pasangan').length > 1) return toast('warn', 'Pasangan lebih dari satu', 'Hanya satu pasangan yang dapat didaftarkan untuk tunjangan.');
+        if (ang.filter((a) => a.Hubungan === 'Angkat' && a.Tanggungan === 'Ditanggung').length > 1) return toast('warn', 'Maksimal 1 anak angkat ditanggung', 'Pilih "Tidak Ditanggung" atau "Otomatis" untuk anak angkat lainnya.', { ms: 7000 });
         if (ang.filter((a) => a.Tanggungan === 'Ditanggung').length > 2) return toast('warn', 'Maksimal 2 anak ditanggung', 'Tunjangan anak paling banyak untuk 2 anak. Pilih "Tidak Ditanggung" atau "Otomatis" untuk anak lainnya.', { ms: 7000 });
         data = { tidakAda: false, anggota: ang };
       }
     } else {
       const r = readForm(f, FS[j]); data = r.vals;
+      if ((j === 'PANGKAT' || j === 'KGB') && !r.errs.GajiPokok) { const eg = GP.cek(f); if (eg) r.errs.GajiPokok = eg; }
       if (j !== 'DATA_DIRI') { if (!FILES.get('ajk:DokumenID')) r.errs['ajk:DokumenID'] = (j === 'CUTI' ? 'Berkas cuti' : 'Dokumen SK') + ' (PDF) wajib dilampirkan.'; docsMap.DokumenID = 'ajk:DokumenID'; }
       if (showErrs(f, r.errs)) return;
       if (j === 'DATA_DIRI' && !FS.DATA_DIRI.some((x) => String(d.pegawai[x.k] || '') !== String(data[x.k] || ''))) return toast('info', 'Tidak ada perubahan', 'Ubah minimal satu data sebelum mengirim pengajuan.');
@@ -1975,6 +2016,7 @@ PAGES.ajukan = {
       if (this.st.sent === tmp) this.st.sent = row;
       if (S.route === 'riwayat') PAGES.riwayat.renderList();
       toast('ok', 'Pengajuan terkirim', `${JENIS_LABEL[j]} menunggu persetujuan Superadmin.`);
+      if (row && row.Peringatan && row.Peringatan.length) toast('warn', 'Perhatian', row.Peringatan.join(' '), { ms: 14000 });
       invalidateDash();
     }).catch((e) => {
       S.pengajuan.rows = S.pengajuan.rows.filter((x) => x !== tmp); d.pending = d.pending.filter((x) => x !== tmp);
@@ -2008,6 +2050,8 @@ ACT.memDel = (el) => {
 };
 CHG.kelTidak = (el) => { const f = el.closest('form'); f.querySelector('[data-kel-tidak]').hidden = !el.checked; f.querySelector('[data-kel-main]').hidden = el.checked; };
 const _memJenis = CHG.memJenis; CHG.memJenis = (el) => { _memJenis(el); PAGES.ajukan.kelButtons(); };
+const _memTgl = CHG.memTgl; CHG.memTgl = (el) => { const di = !!el.closest('[data-ajk-form]'); _memTgl(el); if (di) PAGES.ajukan.kelButtons(); };
+CHG.memKK = (el) => { if (el.closest('[data-ajk-form]')) PAGES.ajukan.kelButtons(); };
 
 PAGES.riwayat = {
   dataPage: true, f: {}, page: 1, size: 20,
@@ -2919,17 +2963,17 @@ const CFG_SPEC = [
   { k: 'LOGO_URL', l: 'URL Logo Instansi (opsional)', t: 'text', ph: 'https:/\/…/logo.png', span: 2 }
 ];
 const MIG_LABEL = { UNIT: 'Master Unit Kerja', PANGKAT: 'Master Pangkat', PEGAWAI: 'Data Diri', AKUN: 'Akun', R_PANGKAT: 'Riwayat Pangkat', R_JABATAN: 'Riwayat Jabatan', R_KGB: 'Riwayat KGB', R_UNIT: 'Riwayat Unit Kerja', KELUARGA: 'Tunjangan Keluarga', CUTI: 'Riwayat Cuti', PENGAJUAN: 'Pengajuan', GAJI: 'Rincian Gaji', ALERT: 'Log Alert Anak', IMPORT: 'Log Import', NOTIF: 'Notifikasi in-app', AUDIT: 'Audit Log' };
-const PS_IC = { umum: 'tune', notifikasi: 'notifications_active', migrasi: 'move_down' };
+const PS_IC = { umum: 'tune', notifikasi: 'notifications_active', gaji: 'table_chart', migrasi: 'move_down' };
 const okIc = (v) => v ? `<span class="badge b-ok">${ic('check')}Ada</span>` : `<span class="badge b-warn">${ic('warning')}Belum</span>`;
 PAGES.pengaturan = {
   tab: 'umum', cfg: null, mig: null, nc: null, rh: null,
   show(p) {
     p = p || {};
     this.tab = p.tab || 'umum';
-    $('#pg-pengaturan').innerHTML = pageHead(['Administrasi', 'Pengaturan'], 'Pengaturan', 'Konfigurasi aplikasi, notifikasi, sistem, dan migrasi data dari spreadsheet versi lama.')
+    $('#pg-pengaturan').innerHTML = pageHead(['Administrasi', 'Pengaturan'], 'Pengaturan', 'Konfigurasi aplikasi, notifikasi, tabel gaji pokok, sistem, dan migrasi data dari spreadsheet versi lama.')
       + `<div class="tabs mb-16">${ROUTES.pengaturan.sub.map((s) => `<button class="tab ${s[0] === this.tab ? 'on' : ''}" data-act="nav" data-r="pengaturan" data-tab="${s[0]}">${ic(PS_IC[s[0]] || 'tune', 's16')}${s[1]}</button>`).join('')}</div><div data-ps-body></div>`;
     this.done = true;
-    if (this.tab === 'migrasi') this.migrasi(); else if (this.tab === 'notifikasi') this.notifikasi(); else this.umum();
+    if (this.tab === 'migrasi') this.migrasi(); else if (this.tab === 'notifikasi') this.notifikasi(); else if (this.tab === 'gaji') this.gaji(); else this.umum();
   },
   async umum() {
     const box = $('[data-ps-body]');
@@ -4265,5 +4309,207 @@ ACT.mtSegar = () => PAGES.mutasi.muat();
 ACT.mtJalankan = () => PAGES.mutasi.jalankan();
 ACT.mtPulih = (el) => PAGES.mutasi.pulihkan(el.dataset.id, el.dataset.nama);
 ACT.mtPdf = (el) => { const old = el.innerHTML; el.disabled = true; el.innerHTML = '<span class="spin"></span>Menyiapkan…'; PAGES.mutasi.pdf().catch((e) => errToast(e, 'PDF gagal dibuat')).finally(() => { el.disabled = false; el.innerHTML = old; }); };
+
+const GP = {
+  data: null, janji: null, gagal: '',
+  muat(paksa) {
+    if (this.data && !paksa) return Promise.resolve(this.data);
+    if (this.janji) return this.janji;
+    this.janji = API.call('gajipokok.tabel', {}, { retry: 1 }).then((r) => { this.data = r; this.gagal = ''; return r; })
+      .catch((e) => { this.gagal = e.message || 'Gagal memuat'; throw e; }).finally(() => { this.janji = null; });
+    return this.janji;
+  },
+  set(r) { this.data = r; },
+  versi(jenis, tgl) { return ((this.data && this.data.versi) || []).filter((v) => v.Jenis === jenis && v.BerlakuMulai <= tgl).sort((a, b) => b.BerlakuMulai.localeCompare(a.BerlakuMulai))[0] || null; },
+  resmi(jenis, gol, mk, tgl) {
+    const v = this.versi(jenis, tgl); if (!v || !v.data[gol]) return null;
+    const kol = v.data[gol]; let baris = -1;
+    Object.keys(kol).forEach((k) => { const n = +k; if (n <= mk && n > baris && kol[k] > 0) baris = n; });
+    return baris < 0 ? null : { gaji: +kol[baris], mkg: baris, peraturan: v.Peraturan, berlaku: v.BerlakuMulai };
+  },
+  det(nip) { return S.detail[nip] || (S.profil && S.profil.pegawai.NIP === nip ? S.profil : null); },
+  golPada(d, tgl) {
+    const r = (d.pangkat || []).filter((x) => x.Golongan && x.TglBerlaku && String(x.TglBerlaku).slice(0, 10) <= tgl && String(x.ID || '').indexOf('tmp-') !== 0)
+      .sort((a, b) => String(b.TglBerlaku).localeCompare(String(a.TglBerlaku)) || String(b.DibuatPada || '').localeCompare(String(a.DibuatPada || '')))[0];
+    return r ? r.Golongan : (d.pegawai.Golongan || '');
+  },
+
+  hitung(root) {
+    const box = root.querySelector('[data-gp-hint]'); if (!box) return null;
+    const kat = box.dataset.kat, d = this.det(box.dataset.nip); if (!d) return null;
+    const jenis = d.pegawai.StatusPegawai; if (jenis !== 'PNS' && jenis !== 'PPPK') return null;
+    const v = (n) => { const e = root.querySelector(`[name="${n}"]`); return e ? String(e.value || '').trim() : ''; };
+    const th = digits(v('MasaKerja__th')), tgl = v('TglBerlaku') || todayYmd(), isi = parseRp(v('GajiPokok'));
+    const gol = kat === 'PANGKAT' ? v('Golongan') : this.golPada(d, tgl);
+    if (!gol || th === '') return { kurang: true, kat };
+    return { kat, jenis, gol, mk: +th, tgl, isi, r: this.resmi(jenis, gol, +th, tgl) };
+  },
+  kotak(kat, nip) { return `<div class="gp-hint mt-12" data-gp-hint data-kat="${esc(kat)}" data-nip="${esc(nip)}" aria-live="polite"></div>`; },
+  hint(root) {
+    const box = root && root.querySelector('[data-gp-hint]'); if (!box) return;
+    if (!this.data) {
+      box.innerHTML = this.gagal ? '' : `<p class="faint" style="font-size:12px"><span class="spin"></span> Memuat Tabel Gaji Pokok…</p>`;
+      if (!this.gagal) this.muat().then(() => this.hint(root)).catch(() => { box.innerHTML = ''; });
+      return;
+    }
+    const h = this.hitung(root); if (!h) { box.innerHTML = ''; return; }
+    if (h.kurang) { box.innerHTML = `<p class="faint" style="font-size:12px">${ic('table_chart', 's14')} Gaji pokok resmi tampil setelah ${h.kat === 'PANGKAT' ? 'golongan, ' : ''}masa kerja & tanggal berlaku diisi.</p>`; return; }
+    const label = (h.jenis === 'PPPK' ? 'PPPK Golongan ' : 'Golongan ') + esc(h.gol);
+    if (!h.r) { box.innerHTML = `<div class="banner info">${ic('info')}<div><p style="margin:0">Tabel Gaji Pokok tidak memuat ${label} masa kerja ${h.mk} tahun${h.tgl < '2024-01-01' ? ' untuk TMT ' + fmtTgl(h.tgl) : ''} — isi sesuai SK (tidak dicocokkan).</p></div></div>`; return; }
+    const r = h.r, baris = r.mkg !== h.mk ? ` (baris MKG ${r.mkg})` : '';
+    if (h.isi !== '' && +h.isi === r.gaji) { box.innerHTML = `<div class="banner ok">${ic('check_circle')}<div><p style="margin:0">Sesuai <b style="display:inline">${esc(r.peraturan)}</b> — ${label}, masa kerja ${h.mk} tahun${baris}: <b style="display:inline">${fmtRp(r.gaji)}</b>.</p></div></div>`; return; }
+    box.innerHTML = `<div class="banner ${h.isi !== '' ? 'warn' : 'info'}">${ic('table_chart')}<div class="grow"><p style="margin:0">Gaji pokok resmi menurut <b style="display:inline">${esc(r.peraturan)}</b> — ${label}, masa kerja ${h.mk} tahun${baris}: <b style="display:inline">${fmtRp(r.gaji)}</b>.${h.isi !== '' ? ` Isian ${fmtRp(h.isi)} tidak sesuai dan akan ditolak.` : ''}</p>
+      <button type="button" class="btn btn-xs btn-soft mt-8" data-act="gpPakai" data-v="${r.gaji}">${ic('done_all', 's16')}Pakai nilai ini</button></div></div>`;
+  },
+
+  cek(root) {
+    if (!this.data) return '';
+    const h = this.hitung(root); if (!h || h.kurang || !h.r || h.isi === '' || +h.isi === h.r.gaji) return '';
+    return `Tidak sesuai ${h.r.peraturan}: seharusnya ${fmtRp(h.r.gaji)} (${h.jenis === 'PPPK' ? 'PPPK ' : ''}Golongan ${h.gol}, MKG ${h.r.mkg}).`;
+  }
+};
+const gpNanti = debounce((f) => GP.hint(f), 160);
+['input', 'change'].forEach((t) => document.addEventListener(t, (e) => {
+  const el = e.target; if (!el || !el.name || !/^(Golongan|MasaKerja__th|MasaKerja__bl|TglBerlaku|GajiPokok)$/.test(el.name)) return;
+  const f = el.closest('form'); if (f && f.querySelector('[data-gp-hint]')) gpNanti(f);
+}));
+ACT.gpPakai = (el) => {
+  const f = el.closest('form'), i = f && f.querySelector('[name="GajiPokok"]'); if (!i) return;
+  i.value = Number(el.dataset.v).toLocaleString('id-ID');
+  const w = i.closest('.field'); if (w) { w.classList.remove('err'); const e = w.querySelector('.ferr'); if (e) e.hidden = true; }
+  GP.hint(f);
+};
+
+const GP_UI = { jenis: 'PNS', ber: '' };
+PAGES.pengaturan.gaji = async function () {
+  const box = $('[data-ps-body]'); if (!box) return;
+  if (!GP.data) {
+    box.innerHTML = `<div class="card">${skelRows(8, 36)}</div>`;
+    try { await GP.muat(); } catch (e) { box.innerHTML = `<div class="card">${emptyBox('Tabel gaji pokok gagal dimuat', e.message, 'error')}</div>`; return; }
+    if (S.route !== 'pengaturan' || this.tab !== 'gaji') return;
+  }
+  const t = GP.data, jenis = GP_UI.jenis, vs = t.versi.filter((v) => v.Jenis === jenis).sort((a, b) => b.BerlakuMulai.localeCompare(a.BerlakuMulai));
+  const cur = vs.find((v) => v.BerlakuMulai === GP_UI.ber) || vs[0] || null; GP_UI.ber = cur ? cur.BerlakuMulai : '';
+  const gol = t.golongan[jenis] || [], kini = GP.versi(jenis, todayYmd());
+  const mkg = cur ? [...new Set([].concat(...gol.map((g) => Object.keys(cur.data[g] || {}).map(Number))))].sort((a, b) => a - b) : [];
+  const sel = vs.map((v) => `<option value="${esc(v.BerlakuMulai)}" ${cur && v.BerlakuMulai === cur.BerlakuMulai ? 'selected' : ''}>${esc(v.Peraturan)} · berlaku ${fmtTgl(v.BerlakuMulai)}${kini && kini.BerlakuMulai === v.BerlakuMulai ? ' (dipakai saat ini)' : v.BerlakuMulai > todayYmd() ? ' (akan datang)' : ''}</option>`).join('');
+  box.innerHTML = `<div class="grid"><div class="g-8"><div class="card"><div class="card-h"><div class="card-t"><span class="card-ic">${ic('table_chart', 's18')}</span>Tabel Gaji Pokok ${jenis}</div>
+      <div class="seg seg-sm" role="radiogroup" aria-label="Jenis tabel" style="min-width:180px">${['PNS', 'PPPK'].map((j) => `<button type="button" class="${j === jenis ? 'on' : ''}" data-act="gpJenis" data-v="${j}">${j}</button>`).join('')}</div></div>
+    ${cur ? `<div class="row wrap" style="gap:10px;align-items:flex-end"><div class="grow" style="min-width:240px"><label class="flabel" for="gp-ver">Versi</label><select class="select mt-4" id="gp-ver" data-change="gpVer">${sel}</select></div>
+      <button class="btn btn-outline" data-act="gpUnduh">${ic('download', 's18')}Unduh Excel</button><button class="btn btn-danger-o" data-act="gpHapus" ${vs.length < 2 ? 'disabled title="Satu-satunya versi tidak dapat dihapus"' : ''}>${ic('delete', 's18')}Hapus versi</button></div>
+      <p class="faint mt-8" style="font-size:12px">${fmtNum(cur.n)} nilai · ${gol.length} golongan · MKG ${mkg[0]}–${mkg[mkg.length - 1]} · satuan Rupiah per bulan.</p>
+      <div class="tbl-wrap mt-12" style="max-height:520px;overflow:auto"><table class="tbl compact gp-mat"><thead><tr><th>MKG</th>${gol.map((g) => `<th class="t-right">${esc(g)}</th>`).join('')}</tr></thead><tbody>
+        ${mkg.map((m) => `<tr><td class="mono"><b>${m}</b></td>${gol.map((g) => { const x = (cur.data[g] || {})[m]; return `<td class="t-right mono">${x ? fmtNum(x) : '<span class="faint">—</span>'}</td>`; }).join('')}</tr>`).join('')}
+      </tbody></table></div>` : emptyBox('Belum ada tabel ' + jenis, 'Impor tabel gaji pokok dari Excel.', 'table_chart')}</div></div>
+    <div class="g-4"><div class="stack">
+      <div class="card"><div class="card-h"><div class="card-t"><span class="card-ic">${ic('upload_file', 's18')}</span>Perbarui Tabel</div></div>
+        <p class="muted" style="font-size:12.5px">Saat terbit peraturan gaji baru: <b>Unduh Excel</b> versi terakhir → ubah angkanya → <b>Impor versi baru</b> dengan nama peraturan & tanggal mulai berlaku. Versi lama tetap tersimpan untuk SK yang TMT-nya lebih awal.</p>
+        <button class="btn btn-primary btn-block mt-12" data-act="gpImpor">${ic('upload', 's18')}Impor versi baru</button></div>
+      <div class="card flat"><div class="card-h"><div class="card-t"><span class="card-ic">${ic('rule', 's18')}</span>Cara pencocokan</div></div>
+        <ul class="stack-8" style="margin:0;padding-left:18px;font-size:12.5px;color:var(--text-2)"><li>Dipakai pada form <b>Pangkat/Golongan</b> & <b>KGB</b> (pengajuan & edit langsung). Gaji pokok yang tidak sesuai <b>ditolak</b>.</li>
+          <li>Tabel PNS/PPPK mengikuti Status Pegawai. Versi = tanggal mulai berlaku terbaru yang ≤ <b>TMT</b> SK.</li>
+          <li>Baris = <b>MKG terbesar ≤ masa kerja</b> (tahun). Contoh III/b masa kerja 5 th → baris MKG 4.</li>
+          <li>KGB memakai golongan pegawai pada TMT (riwayat pangkat terakhir ≤ TMT).</li>
+          <li>Golongan/MKG di luar tabel atau TMT sebelum versi tertua → tidak dicocokkan.</li></ul></div>
+    </div></div></div>`;
+};
+ACT.gpJenis = (el) => { GP_UI.jenis = el.dataset.v; GP_UI.ber = ''; PAGES.pengaturan.gaji(); };
+CHG.gpVer = (el) => { GP_UI.ber = el.value; PAGES.pengaturan.gaji(); };
+const gpNama = (v) => `Tabel-Gaji-Pokok-${v.Jenis}-${String(v.Peraturan).replace(/[^\w.-]+/g, '_').replace(/_+/g, '_')}-${v.BerlakuMulai}.xlsx`;
+ACT.gpUnduh = async (el) => {
+  const t = GP.data, v = t && t.versi.find((x) => x.Jenis === GP_UI.jenis && x.BerlakuMulai === GP_UI.ber); if (!v) return;
+  el.disabled = true;
+  try {
+    await loadLib('xlsx');
+    const gol = t.golongan[v.Jenis], mkg = [...new Set([].concat(...gol.map((g) => Object.keys(v.data[g] || {}).map(Number))))].sort((a, b) => a - b);
+    const aoa = [['MKG'].concat(gol)].concat(mkg.map((m) => [m].concat(gol.map((g) => ((v.data[g] || {})[m] ? +v.data[g][m] : '')))));
+    const ws = wsAoa(aoa, [8].concat(gol.map(() => 12))); ws['!freeze'] = { xSplit: 1, ySplit: 1 };
+    const info = wsAoa([['Tabel Gaji Pokok ' + v.Jenis + ' — CEKUP-GAJI'], [], ['Jenis', v.Jenis], ['Peraturan', v.Peraturan], ['Berlaku mulai', v.BerlakuMulai], [],
+      ['Petunjuk memperbarui:'], ['1. Ubah angka gaji pokok pada lembar "' + v.Jenis + '" (satuan Rupiah, tanpa titik/koma). Kolom MKG = masa kerja golongan (tahun).'],
+      ['2. Jangan ubah judul kolom (MKG dan nama golongan). Sel kosong = tidak ada nilai pada MKG tersebut.'],
+      ['3. Di aplikasi: Pengaturan → Tabel Gaji Pokok → Impor versi baru → isi nama peraturan & tanggal mulai berlaku → pilih berkas ini.']], [24, 90]);
+    await unduhXlsx([{ name: v.Jenis, ws }, { name: 'Petunjuk', ws: info }], gpNama(v));
+  } catch (e) { errToast(e, 'Gagal membuat Excel'); }
+  finally { el.disabled = false; }
+};
+ACT.gpHapus = async () => {
+  const t = GP.data, v = t && t.versi.find((x) => x.Jenis === GP_UI.jenis && x.BerlakuMulai === GP_UI.ber); if (!v) return;
+  const ok = await Modal.confirm({ title: 'Hapus versi tabel?', danger: true, icon: 'delete', msg: `Versi <b>${esc(v.Peraturan)}</b> (${v.Jenis}, berlaku ${fmtTgl(v.BerlakuMulai)}) akan dihapus. SK dengan TMT pada masa versi ini akan dicocokkan ke versi sebelumnya. Tercatat di audit log.`, ok: 'Hapus' });
+  if (!ok) return;
+  Sync.run('Menghapus…', API.call('gajipokok.hapus', { jenis: v.Jenis, berlakuMulai: v.BerlakuMulai })).then((r) => { GP.set(r); GP_UI.ber = ''; if (S.route === 'pengaturan') PAGES.pengaturan.gaji(); toast('ok', 'Versi dihapus', v.Peraturan + ' · ' + v.Jenis); }).catch((e) => errToast(e, 'Gagal menghapus'));
+};
+
+async function gpBacaExcel(file, jenis) {
+  const gol = GP.data.golongan[jenis], peta = {}; gol.forEach((g) => { peta[nk(g)] = g; });
+  const x = await bacaExcel(file, { wajib: ['MKG'] });
+  const data = {}, abai = new Set(), salah = []; let n = 0;
+  x.rows.forEach((row, i) => {
+    const kunciMkg = Object.keys(row).find((k) => nk(k) === 'mkg'), mk = String(row[kunciMkg] === undefined ? '' : row[kunciMkg]).trim();
+    if (!/^\d{1,2}$/.test(mk) || +mk > 40) { if (mk !== '') salah.push(`Baris ${x.baris0 + i + 1}: MKG "${mk}" tidak valid (0–40).`); return; }
+    Object.keys(row).forEach((k) => {
+      if (k === kunciMkg) return;
+      const g = peta[nk(k)]; if (!g) { if (String(k).trim()) abai.add(String(k).trim()); return; }
+      const raw = row[k]; if (raw === '' || raw === null || raw === undefined) return;
+      const v = typeof raw === 'number' ? raw : Number(String(raw).replace(/[^\d]/g, ''));
+      if (!Number.isInteger(v) || v < 100000 || v > 100000000) { salah.push(`Baris ${x.baris0 + i + 1}, ${g}: "${raw}" bukan nominal gaji yang wajar.`); return; }
+      (data[g] = data[g] || {})[+mk] = v; n++;
+    });
+  });
+  const turun = [];
+  Object.keys(data).forEach((g) => { const ks = Object.keys(data[g]).map(Number).sort((a, b) => a - b); for (let i = 1; i < ks.length; i++) if (data[g][ks[i]] < data[g][ks[i - 1]]) turun.push(`${g}: MKG ${ks[i]} lebih kecil dari MKG ${ks[i - 1]}`); });
+  return { data, n, abai: [...abai], salah, turun, sheet: x.sheet };
+}
+ACT.gpImpor = () => {
+  const t = GP.data; if (!t) return;
+  let hasil = null, file = null;
+  const m = Modal.open({ title: `${ic('upload')} Impor Versi Baru Tabel Gaji Pokok`, size: 'lg', foot: `<button class="btn btn-outline" data-x2>Batal</button><button class="btn btn-primary" data-ok disabled>${ic('save', 's18')}Simpan versi</button>`, body: `<form id="f-gp" novalidate autocomplete="off"><div class="fgrid">
+      <div class="field" data-f="jenis"><label for="gp-j">Jenis tabel <span class="req">*</span></label><select class="select" id="gp-j" name="jenis">${['PNS', 'PPPK'].map((j) => `<option ${j === GP_UI.jenis ? 'selected' : ''}>${j}</option>`).join('')}</select></div>
+      <div class="field" data-f="berlaku"><label for="gp-b">Berlaku mulai (TMT) <span class="req">*</span></label><input class="input" type="date" id="gp-b" name="berlaku"><div class="ferr" hidden></div></div>
+      <div class="field span2" data-f="peraturan"><label for="gp-p">Nama peraturan <span class="req">*</span></label><input class="input" id="gp-p" name="peraturan" maxlength="80" placeholder="mis. PP 12/2026"><div class="ferr" hidden></div></div>
+      <div class="field full" data-f="berkas"><label for="gp-f">Berkas Excel (.xlsx) <span class="req">*</span></label><input class="input" type="file" id="gp-f" accept=".xlsx,.xls,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"><div class="ferr" hidden></div><div class="fhint">Gunakan hasil <b>Unduh Excel</b>: kolom <b>MKG</b> + satu kolom per golongan.</div></div>
+    </div></form><div class="mt-16" data-gp-prev></div>` });
+  const f = m.el.querySelector('#f-gp'), prev = m.el.querySelector('[data-gp-prev]'), okBtn = m.el.querySelector('[data-ok]');
+  const baca = async () => {
+    hasil = null; okBtn.disabled = true;
+    if (!file) { prev.innerHTML = ''; return; }
+    prev.innerHTML = `<p class="muted"><span class="spin"></span> Membaca berkas…</p>`;
+    try { hasil = await gpBacaExcel(file, f.jenis.value); } catch (e) { prev.innerHTML = `<div class="banner bad">${ic('error')}<div><b>Berkas tidak dapat dibaca</b><p>${esc(e.message)}</p></div></div>`; return; }
+    const pemb = GP.versi(f.jenis.value, '9999-12-31'); let beda = 0, naik = [];
+    if (pemb) Object.keys(hasil.data).forEach((g) => Object.keys(hasil.data[g]).forEach((k) => { const a = (pemb.data[g] || {})[k]; if (a && a !== hasil.data[g][k]) { beda++; naik.push(hasil.data[g][k] / a - 1); } }));
+    const rata = naik.length ? naik.reduce((s, x) => s + x, 0) / naik.length * 100 : 0;
+    const nGol = Object.keys(hasil.data).length;
+    prev.innerHTML = `<div class="row wrap" style="gap:10px;align-items:stretch">${[['Nilai terbaca', fmtNum(hasil.n), 'table_chart', hasil.n ? 'ok' : 'bad'], ['Golongan', nGol + ' / ' + GP.data.golongan[f.jenis.value].length, 'military_tech', ''], ['Beda dari versi terakhir', pemb ? fmtNum(beda) + (beda ? ` (rata-rata ${rata >= 0 ? '+' : ''}${rata.toFixed(1).replace('.', ',')}%)` : '') : '—', 'compare_arrows', '']].map((x) => `<div class="stat-bar" style="padding:12px;flex:1 1 150px"><span class="card-ic ${x[3]}">${ic(x[2], 's18')}</span><div><small class="muted">${x[0]}</small><b style="font-size:16px">${x[1]}</b></div></div>`).join('')}</div>
+      ${hasil.salah.length ? `<div class="banner bad mt-12">${ic('error')}<div><b>${hasil.salah.length} isian tidak valid — perbaiki Excel lalu pilih ulang</b><p>${hasil.salah.slice(0, 6).map(esc).join('<br>')}${hasil.salah.length > 6 ? '<br>…' : ''}</p></div></div>` : ''}
+      ${hasil.abai.length ? `<div class="banner warn mt-12">${ic('warning')}<div><b>Kolom diabaikan (bukan golongan ${esc(f.jenis.value)})</b><p>${hasil.abai.slice(0, 10).map(esc).join(', ')}</p></div></div>` : ''}
+      ${hasil.turun.length ? `<div class="banner warn mt-12">${ic('trending_down')}<div><b>Periksa: gaji turun pada MKG lebih tinggi</b><p>${hasil.turun.slice(0, 5).map(esc).join('<br>')}</p></div></div>` : ''}
+      ${nGol && nGol < GP.data.golongan[f.jenis.value].length ? `<div class="banner info mt-12">${ic('info')}<div><p style="margin:0">Golongan yang tidak ada di berkas tidak memiliki nilai pada versi ini (tidak dicocokkan untuk TMT dalam masa versi ini).</p></div></div>` : ''}`;
+    okBtn.disabled = !hasil.n || hasil.salah.length > 0;
+  };
+  m.el.querySelector('#gp-f').addEventListener('change', (e) => { file = e.target.files[0] || null; baca(); });
+  f.jenis.addEventListener('change', () => baca());
+  m.el.querySelector('[data-x2]').onclick = m.close;
+  okBtn.onclick = async () => {
+    const errs = {}, per = f.peraturan.value.trim(), ber = f.berlaku.value;
+    if (!per) errs.peraturan = 'Nama peraturan wajib diisi.';
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(ber)) errs.berlaku = 'Tanggal mulai berlaku wajib diisi.';
+    if (!hasil || !hasil.n) errs.berkas = 'Pilih berkas Excel tabel gaji.';
+    if (showErrs(f, errs)) return;
+    const kirim = (ganti) => API.call('gajipokok.simpan', { jenis: f.jenis.value, peraturan: per, berlakuMulai: ber, data: hasil.data, ganti: !!ganti });
+    okBtn.disabled = true; okBtn.innerHTML = '<span class="spin"></span>Menyimpan…';
+    try {
+      let r;
+      try { r = await kirim(false); }
+      catch (e) {
+        if (e.code !== 'KONFLIK') throw e;
+        const y = await Modal.confirm({ title: 'Ganti versi yang sudah ada?', icon: 'sync', msg: esc(e.message) + ' Nilai lama pada tanggal yang sama akan diganti seluruhnya.', ok: 'Ganti' });
+        if (!y) { okBtn.disabled = false; okBtn.innerHTML = ic('save', 's18') + 'Simpan versi'; return; }
+        r = await kirim(true);
+      }
+      GP.set(r); GP_UI.jenis = f.jenis.value; GP_UI.ber = ber; m.close();
+      if (S.route === 'pengaturan') PAGES.pengaturan.gaji();
+      toast('ok', 'Tabel gaji pokok disimpan', `${f.jenis.value} · ${per} · berlaku ${fmtTgl(ber)} — ${fmtNum(hasil.n)} nilai.`, { ms: 7000 });
+    } catch (e) { errToast(e, 'Gagal menyimpan'); okBtn.disabled = false; okBtn.innerHTML = ic('save', 's18') + 'Simpan versi'; }
+  };
+};
 
 init();
